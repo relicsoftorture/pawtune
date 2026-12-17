@@ -17,6 +17,9 @@ $probe = @(Get-ChildItem tools\Probe\*.cs | ForEach-Object { $_.FullName })
 # Core stays pure: no Win32, WinForms or WMI.
 if (Select-String -Path src\Core\*.cs -Pattern 'DllImport|System\.Windows\.Forms|System\.Management' -Quiet) { Fail 'src/Core is not pure' }
 
+# The Probe stays read-only: it must never reference the write code (M2).
+if (Select-String -Path tools\Probe\*.cs -Pattern 'ReadWrite|IncaWrites|ApplyPipeline|SettingValue' -Quiet) { Fail 'tools/Probe references write code' }
+
 & $csc /nologo /target:exe /platform:x64 /optimize+ /out:out\CoreTests.exe $core $tests
 if ($LASTEXITCODE -ne 0) { Fail 'compiling the Core tests' }
 & .\out\CoreTests.exe tests\fixtures

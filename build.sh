@@ -7,6 +7,8 @@ mkdir -p out
 core=(src/Core/*.cs)
 # Core stays pure: no Win32, WinForms or WMI.
 if grep -Eq 'DllImport|System\.Windows\.Forms|System\.Management' "${core[@]}"; then echo "FAIL: src/Core is not pure"; exit 1; fi
+# The Probe stays read-only: it must never reference the write code (M2).
+if grep -Eq 'ReadWrite|IncaWrites|ApplyPipeline|SettingValue' tools/Probe/*.cs; then echo "FAIL: tools/Probe references write code"; exit 1; fi
 mcs -langversion:5 -nologo -target:exe -out:out/CoreTests.exe "${core[@]}" tests/*.cs
 mono out/CoreTests.exe tests/fixtures
 

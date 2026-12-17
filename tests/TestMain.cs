@@ -70,6 +70,7 @@ static class TestMain
         ProbePlanTests.Run();
         JsonParseTests.Run();
         IncaWritesTests.Run();
+        WritePolicyTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
