@@ -65,6 +65,7 @@ static class TestMain
         CompxClientTests.Run();
         IncaDecodeTests.Run();
         IncaReaderTests.Run();
+        PollingStatsTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
