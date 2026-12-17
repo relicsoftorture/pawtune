@@ -1,0 +1,403 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+
+namespace PawTune.Core
+{
+    public sealed class DeviceEntry
+    {
+        public DeviceRole Role;
+        public string Title;
+        public HidInterfaceInfo Config;   // the vendor config interface, null when none may be opened
+        public string Problem;            // why it can't be used, null when fine
+        public bool Usable;
+
+        public static string TitleFor(DeviceRole role)
+        {
+            switch (role)
+            {
+                case DeviceRole.Wired: return "Wired (USB cable)";
+                case DeviceRole.Receiver8K: return "Wireless (8K receiver)";
+                case DeviceRole.Receiver1K: return "Wireless (1K receiver)";
+                case DeviceRole.MouseBootloader:
+                case DeviceRole.ReceiverBootloader: return "Bootloader mode (not touched)";
+                default: return "Unrecognised LAMZU device (not touched)";
+            }
+        }
+    }
+
+    public interface IDeviceProvider
+    {
+        List<DeviceEntry> Detect();
+        IFeatureChannel Open(DeviceEntry e, CommandPolicy policy);
+    }
+
+    // Everything the UI does with the mouse goes through here, one operation at a time:
+    // connect -> read -> (acknowledge -> self-test) -> apply -> verify -> restore.
+    // Operations block, so the UI runs them on a worker thread; Changed fires on that thread, after the
+    // operation finished, and a handler must not start another operation (it throws).
+    public sealed class AppController : IWriteGrants, IDisposable
+    {
+        public const string QuietMessage = "PawTune is staying quiet while a game or full-screen app is in front. Nothing was sent to the mouse.";
+
+        readonly IDeviceProvider provider;
+        readonly AppPaths paths;
+        readonly Action<int> sleep;
+        readonly Journal journal;
+        readonly VerifiedStore verified;
+        readonly AppSettings settings;
+        readonly object gate = new object();
+        bool busy, restoring;
+        int notifyingThread = -1;
+        IFeatureChannel channel;
+        CompxClient client;
+        ApplyPipeline pipe;
+
+        public List<DeviceEntry> Devices = new List<DeviceEntry>();
+        public DeviceEntry Current { get; private set; }
+        public IncaSnapshot Latest { get; private set; }
+        public string Firmware { get; private set; }
+        public bool StockSaved { get; private set; }
+        public string StockMessage { get; private set; }
+        public string UnfinishedNotice { get; private set; }
+        public string Status { get; private set; }
+        public List<string> RestoreNotes = new List<string>();
+        public Func<bool> StayQuiet;
+        public event Action Changed;
+
+        public AppController(IDeviceProvider provider, AppPaths paths, Action<int> sleepMs)
+        {
+            if (provider == null) throw new ArgumentNullException("provider");
+            if (paths == null) throw new ArgumentNullException("paths");
+            this.provider = provider;
+            this.paths = paths;
+            this.sleep = sleepMs;
+            journal = new Journal(paths.Journal);
+            verified = new VerifiedStore(paths.Verified);
+            settings = AppSettings.Load(paths.Settings);
+            Status = "";
+            RefreshNotice();
+        }
+
+        public AppPaths Paths { get { return paths; } }
+        public Journal Journal { get { return journal; } }
+        public VerifiedStore Verified { get { return verified; } }
+        public bool Acknowledged { get { return settings.Acknowledged; } }
+        public bool Busy { get { lock (gate) { return busy; } } }
+
+        public void Dispose() { DropConnection(); }
+
+        // ---- no device traffic -------------------------------------------------------------------
+
+        public void Detect()
+        {
+            List<DeviceEntry> found = provider.Detect();
+            Devices = found ?? new List<DeviceEntry>();
+            Raise();
+        }
+
+        public void AcknowledgeWrites()
+        {
+            settings.Acknowledged = true;
+            string msg;
+            if (!settings.TrySave(paths.Settings, out msg)) Status = msg;
+            Raise();
+        }
+
+        public WriteDecision DecisionFor(Setting s)
+        {
+            if (Current == null)
+            {
+                WriteDecision none = new WriteDecision();
+                none.Allowed = false;
+                none.Reason = "Connect to a mouse first.";
+                return none;
+            }
+            return WriteGate.Decide(s, Context(), verified);
+        }
+
+        public Badge BadgeFor(Setting s) { return Capability.BadgeOf(s, Context(), verified); }
+
+        public bool IsGranted(Setting s)
+        {
+            if (restoring) return RestoreAllowed(s);
+            return DecisionFor(s).Allowed;
+        }
+
+        WriteContext Context()
+        {
+            WriteContext c = new WriteContext();
+            c.Role = Current == null ? DeviceRole.Unknown : Current.Role;
+            c.Firmware = Firmware;
+            c.StockSaved = StockSaved;
+            c.Acknowledged = settings.Acknowledged;
+            return c;
+        }
+
+        // Putting the mouse back to what it held is the safest write there is, so Restore stock does not wait
+        // for the acknowledgement or the self-test ladder: it needs a known firmware and a saved snapshot.
+        bool RestoreAllowed(Setting s)
+        {
+            return IncaWrites.Get(s) != null && Current != null && !IncaIds.IsBootloader(Current.Role)
+                && Current.Role != DeviceRole.Unknown && !string.IsNullOrEmpty(Firmware) && StockSaved;
+        }
+
+        // ---- device operations (single-flight; refuse while a game is in front) -----------------
+
+        public bool Connect(DeviceEntry e)
+        {
+            return Op<bool>(delegate
+            {
+                if (e == null) { Status = "No connection was chosen."; return false; }
+                if (!e.Usable) { Status = e.Problem ?? "This connection can't be used."; return false; }
+                if (IncaIds.IsBootloader(e.Role) || e.Role == DeviceRole.Unknown)
+                {
+                    Status = "This device is in bootloader mode or not recognised. PawTune sends nothing to it.";
+                    return false;
+                }
+                DropConnection();
+                CommandPolicy policy = CommandPolicy.ReadWrite(e.Role, this, false);
+                IFeatureChannel ch;
+                try { ch = provider.Open(e, policy); }
+                catch (Exception ex) { Status = "Could not open " + e.Title + ": " + ex.Message; return false; }
+                channel = ch;
+                client = new CompxClient(channel, policy, sleep);
+                pipe = new ApplyPipeline(client, e.Role, journal);
+                Current = e;
+                ReadAndKeepStock();
+                RefreshNotice();
+                Status = Firmware == null
+                    ? "Connected to " + e.Title + ", but the mouse did not answer, so changes stay locked."
+                    : "Connected to " + e.Title + " (firmware " + Firmware + ").";
+                return true;
+            }, delegate(string why) { Status = why; return false; });
+        }
+
+        public void Refresh()
+        {
+            Op<bool>(delegate
+            {
+                if (client == null) { Status = "Not connected to a mouse."; return false; }
+                ReadAndKeepStock();
+                RefreshNotice();
+                Status = "Read the mouse again.";
+                return true;
+            }, delegate(string why) { Status = why; return false; });
+        }
+
+        // Read-only look at a connection without connecting to it (the read-only policy never allows a write).
+        public IncaSnapshot ReadInfo(DeviceEntry e)
+        {
+            return Op<IncaSnapshot>(delegate
+            {
+                if (e == null || !e.Usable || IncaIds.IsBootloader(e.Role) || e.Role == DeviceRole.Unknown)
+                {
+                    Status = e != null && e.Problem != null ? e.Problem : "That connection can't be read.";
+                    return null;
+                }
+                CommandPolicy policy = CommandPolicy.ReadOnly(false);
+                IFeatureChannel ch;
+                try { ch = provider.Open(e, policy); }
+                catch (Exception ex) { Status = "Could not open " + e.Title + ": " + ex.Message; return null; }
+                try { return IncaReader.ReadAll(new CompxClient(ch, policy, sleep), e.Role, false); }
+                finally { Close(ch); }
+            }, delegate(string why) { Status = why; return null; });
+        }
+
+        public ApplyResult Apply(SettingValue v)
+        {
+            return Op<ApplyResult>(delegate
+            {
+                if (pipe == null) return Refused(v.Setting, "Not connected to a mouse.");
+                WriteDecision d = DecisionFor(v.Setting);
+                if (!d.Allowed) return Refused(v.Setting, d.Reason);
+                ApplyResult r = pipe.Apply(v);
+                if (r.Status != ApplyStatus.Refused && r.Status != ApplyStatus.Unreadable) ReadLatest();
+                RefreshNotice();
+                Status = r.Message;
+                return r;
+            }, delegate(string why) { return Refused(v.Setting, why); });
+        }
+
+        public SelfTestResult Verify(Setting s)
+        {
+            return Op<SelfTestResult>(delegate
+            {
+                if (pipe == null) return Failed("Not connected to a mouse.");
+                WriteDecision d = DecisionFor(s);
+                if (!d.Allowed) return Failed(d.Reason);
+                SelfTestResult r = SelfTest.Run(pipe, client, Current.Role, s, verified, Firmware);
+                ReadLatest();
+                RefreshNotice();
+                Status = r.Message;
+                return r;
+            }, delegate(string why) { return Failed(why); });
+        }
+
+        public List<ApplyResult> RestoreStock()
+        {
+            return Op<List<ApplyResult>>(delegate
+            {
+                RestoreNotes = new List<string>();
+                if (pipe == null) return One(Refused(Setting.ActiveProfile, "Not connected to a mouse."));
+                IncaSnapshot stock; string err;
+                if (!StockSaved || !StockRestore.TryLoad(paths.StockDir, Current.Role, Firmware, out stock, out err))
+                {
+                    StockRestore.TryLoad(paths.StockDir, Current.Role, Firmware, out stock, out err);
+                    return One(Refused(Setting.ActiveProfile, err ?? "No stock snapshot is saved for this connection."));
+                }
+                IncaSnapshot now = IncaReader.ReadAll(client, Current.Role, false);
+                List<string> skipped;
+                List<SettingValue> plan = StockRestore.Plan(stock, now, out skipped);
+                RestoreNotes = skipped;
+                List<ApplyResult> results;
+                restoring = true;
+                try { results = StockRestore.Run(pipe, plan); }
+                finally { restoring = false; }
+                ReadLatest();
+                RefreshNotice();
+                Status = results.Count == 0
+                    ? (skipped.Count == 0 ? "The mouse already matches its stock snapshot." : skipped[0])
+                    : "Restore finished: " + results.Count + " setting(s) processed.";
+                return results;
+            }, delegate(string why) { return One(Refused(Setting.ActiveProfile, why)); });
+        }
+
+        public List<ApplyResult> ApplyProfile(SettingProfile p)
+        {
+            return Op<List<ApplyResult>>(delegate
+            {
+                if (pipe == null) return One(Refused(Setting.ActiveProfile, "Not connected to a mouse."));
+                List<string> problems = ProfileStore.Validate(p, Current.Role);
+                if (problems.Count > 0) return One(Refused(Setting.ActiveProfile, "This profile doesn't fit this connection: " + string.Join("; ", problems.ToArray())));
+                foreach (SettingValue v in p.Values)
+                {
+                    WriteDecision d = DecisionFor(v.Setting);
+                    if (!d.Allowed) return One(Refused(v.Setting, v.Setting + " is locked: " + d.Reason + " Nothing was changed."));
+                }
+                IncaSnapshot now = IncaReader.ReadAll(client, Current.Role, false);
+                List<SettingValue> todo = new List<SettingValue>();
+                foreach (SettingValue v in p.Values)
+                {
+                    FieldReading f = now.Get(v.Setting);
+                    SettingValue cur = f == null || f.RawHex == null || f.Error != null ? null : SettingValue.FromRaw(v.Setting, Compx.FromHex(f.RawHex));
+                    if (cur != null && Compx.Hex(cur.Data) == Compx.Hex(v.Data)) continue;
+                    todo.Add(v);
+                }
+                List<ApplyResult> results = pipe.ApplyBatch(todo);
+                ReadLatest();
+                RefreshNotice();
+                Status = results.Count == 0 ? "The mouse already matches this profile." : "Profile applied: " + results.Count + " setting(s) processed.";
+                return results;
+            }, delegate(string why) { return One(Refused(Setting.ActiveProfile, why)); });
+        }
+
+        // ---- internals ---------------------------------------------------------------------------
+
+        T Op<T>(Func<T> body, Func<string, T> quiet)
+        {
+            lock (gate)
+            {
+                if (notifyingThread == Thread.CurrentThread.ManagedThreadId)
+                    throw new InvalidOperationException("A Changed handler must not start a device operation.");
+                if (busy) throw new InvalidOperationException("Another device operation is still running.");
+                busy = true;
+            }
+            try
+            {
+                if (StayQuiet != null && StayQuiet()) return quiet(QuietMessage);
+                return body();
+            }
+            finally
+            {
+                lock (gate) { busy = false; }
+                Raise();
+            }
+        }
+
+        void Raise()
+        {
+            Action handler = Changed;
+            if (handler == null) return;
+            int previous = notifyingThread;
+            notifyingThread = Thread.CurrentThread.ManagedThreadId;
+            try { handler(); }
+            finally { notifyingThread = previous; }
+        }
+
+        void ReadLatest()
+        {
+            Latest = IncaReader.ReadAll(client, Current.Role, false);
+        }
+
+        void ReadAndKeepStock()
+        {
+            ReadLatest();
+            FieldReading fw = Latest.Get(Setting.MouseFirmware);
+            Firmware = fw != null && fw.RawHex != null && fw.Error == null
+                ? IncaDecode.Firmware(Compx.FromHex(fw.RawHex), false).Version : null;
+            if (Firmware == null)
+            {
+                StockSaved = false;
+                StockMessage = "No stock snapshot: the firmware version could not be read.";
+                return;
+            }
+            string msg;
+            bool saved = StockStore.TrySave(Latest, paths.StockDir, out msg);
+            string file = StockStore.PathFor(paths.StockDir, Current.Role, Firmware);
+            StockSaved = File.Exists(file);
+            StockMessage = StockSaved && !saved && !msg.Contains("already exists") ? "Stock snapshot on file (kept): " + file : msg;
+        }
+
+        void RefreshNotice()
+        {
+            List<JournalEntry> open;
+            try { open = journal.Unfinished(); }
+            catch (Exception) { open = new List<JournalEntry>(); }
+            if (open.Count == 0) { UnfinishedNotice = null; return; }
+            List<string> parts = new List<string>();
+            for (int i = 0; i < open.Count && i < 3; i++) parts.Add(open[i].Setting + " (" + open[i].Role + ", " + open[i].Utc + ")");
+            UnfinishedNotice = "An earlier change never reported a result: " + string.Join("; ", parts.ToArray())
+                + (open.Count > 3 ? " and " + (open.Count - 3) + " more" : "")
+                + ". The mouse may hold an unexpected value; check it, or use Restore stock.";
+        }
+
+        void DropConnection()
+        {
+            Close(channel);
+            channel = null; client = null; pipe = null;
+            Current = null; Latest = null; Firmware = null; StockSaved = false; StockMessage = null;
+        }
+
+        static void Close(IFeatureChannel ch)
+        {
+            IDisposable d = ch as IDisposable;
+            if (d != null) { try { d.Dispose(); } catch (Exception) { } }
+        }
+
+        static ApplyResult Refused(Setting s, string message)
+        {
+            ApplyResult r = new ApplyResult();
+            r.Setting = s;
+            r.Status = ApplyStatus.Refused;
+            r.Message = message;
+            return r;
+        }
+
+        static SelfTestResult Failed(string message)
+        {
+            SelfTestResult r = new SelfTestResult();
+            r.Passed = false;
+            r.Message = message;
+            return r;
+        }
+
+        static List<ApplyResult> One(ApplyResult r)
+        {
+            List<ApplyResult> l = new List<ApplyResult>();
+            l.Add(r);
+            return l;
+        }
+    }
+}

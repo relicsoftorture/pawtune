@@ -9,6 +9,11 @@ namespace PawTune.Core
     // truncated stock file behind; write errors are reported, not thrown.
     public static class StockStore
     {
+        public static string PathFor(string dir, DeviceRole role, string firmware)
+        {
+            return Path.Combine(dir, "stock-" + role + "-" + (firmware ?? "unknown") + ".json");
+        }
+
         public static bool TrySave(IncaSnapshot snap, string dir, out string message)
         {
             foreach (FieldReading f in snap.Fields)
@@ -26,7 +31,7 @@ namespace PawTune.Core
             string path = null, temp = null;
             try
             {
-                path = Path.Combine(dir, "stock-" + snap.Role + "-" + (version ?? "unknown") + ".json");
+                path = PathFor(dir, snap.Role, version);
                 if (File.Exists(path)) { message = "Stock snapshot already exists (kept, not overwritten): " + path; return false; }
                 Directory.CreateDirectory(dir);
                 temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

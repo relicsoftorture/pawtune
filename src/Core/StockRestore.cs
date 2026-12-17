@@ -16,7 +16,7 @@ namespace PawTune.Core
         {
             stock = null;
             if (string.IsNullOrEmpty(firmware) || !SafeFirmware.IsMatch(firmware)) { error = "The mouse firmware version is unknown, so no stock snapshot can be matched."; return false; }
-            string path = Path.Combine(dir, "stock-" + role + "-" + firmware + ".json");
+            string path = StockStore.PathFor(dir, role, firmware);
             if (!File.Exists(path))
             {
                 error = "No stock snapshot found for " + role + " firmware " + firmware + " (" + path + "). PawTune saves one the first time it reads every setting of a connection.";

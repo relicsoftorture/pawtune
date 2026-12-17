@@ -77,6 +77,7 @@ static class TestMain
         StockRestoreTests.Run();
         TrackingStatsTests.Run();
         AbRunnerTests.Run();
+        AppControllerTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
