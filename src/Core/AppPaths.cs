@@ -36,6 +36,7 @@ namespace PawTune.Core
     public sealed class AppSettings
     {
         public bool Acknowledged;
+        public bool CloseToTray;
 
         public static AppSettings Load(string path)
         {
@@ -48,6 +49,7 @@ namespace PawTune.Core
                 System.Collections.Generic.Dictionary<string, object> o = parsed as System.Collections.Generic.Dictionary<string, object>;
                 object v;
                 if (o != null && o.TryGetValue("acknowledged", out v) && v is bool) s.Acknowledged = (bool)v;
+                if (o != null && o.TryGetValue("closeToTray", out v) && v is bool) s.CloseToTray = (bool)v;
             }
             catch (Exception) { return new AppSettings(); }
             return s;
@@ -57,7 +59,7 @@ namespace PawTune.Core
         {
             try
             {
-                AtomicFile.WriteAll(path, Json.Obj("acknowledged", Acknowledged ? "true" : "false") + "\n");
+                AtomicFile.WriteAll(path, Json.Obj("acknowledged", Acknowledged ? "true" : "false", "closeToTray", CloseToTray ? "true" : "false") + "\n");
                 message = null;
                 return true;
             }

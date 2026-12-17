@@ -81,6 +81,7 @@ static class TestMain
         GuardsTests.Run();
         BackupTests.Run();
         BenchTests.Run();
+        SettingsTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }

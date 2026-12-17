@@ -93,6 +93,15 @@ namespace PawTune.Core
         public Journal Journal { get { return journal; } }
         public VerifiedStore Verified { get { return verified; } }
         public bool Acknowledged { get { return settings.Acknowledged; } }
+        public bool CloseToTray { get { return settings.CloseToTray; } }
+
+        // Applies for this run even when it can't be saved; returns the reason when saving failed, else null.
+        public string SetCloseToTray(bool on)
+        {
+            settings.CloseToTray = on;
+            string msg;
+            return settings.TrySave(paths.Settings, out msg) ? null : msg;
+        }
         public bool Busy { get { lock (gate) { return busy; } } }
 
         public void Dispose() { DropConnection(); }
