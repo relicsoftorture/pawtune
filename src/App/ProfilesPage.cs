@@ -98,8 +98,9 @@ namespace PawTune.App
             save.Enabled = X.CanAct && connected && X.C.Latest != null;
             export.Enabled = X.CanAct;
             import.Enabled = X.CanAct;
-            restore.Enabled = X.CanAct && connected && X.C.StockSaved;
-            stockState.SetText(!connected ? "Connect to a mouse to see its snapshot." : (X.C.StockSaved ? "saved" : (X.C.StockMessage ?? "not saved")));
+            restore.Enabled = X.CanAct && connected && X.C.RestoreAvailable;
+            stockState.SetText(!connected ? "Connect to a mouse to see its snapshot."
+                : (X.C.StockSaved ? (X.C.Acknowledged ? "saved" : "saved. Accept the notice on the Tune page to enable Restore, which writes to the mouse.") : (X.C.StockMessage ?? "not saved")));
             stockPath.SetText(!connected || X.C.Firmware == null ? "-" : StockStore.PathFor(X.C.Paths.StockDir, X.C.Current.Role, X.C.Firmware));
             ArrangeAll();
         }

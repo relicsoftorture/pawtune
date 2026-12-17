@@ -61,6 +61,29 @@ namespace PawTune.App
 
         public bool CanAct { get { return !Runner.Running && !C.Busy; } }
 
+        // A job is running (or a device operation is in flight): closing the window has to wait for it.
+        public bool Working { get { return Runner.Running || C.Busy; } }
+
+        // Set by a long job (the A/B test) while it runs: asks it to finish after its current step and put things back.
+        public Action RequestStop;
+        public void StopWork() { Action a = RequestStop; if (a != null) a(); }
+
+        // Set by the main window: PawTune's own window is the one in front. Automatic reads (a plug or unplug) only
+        // happen then, because the shell's full-screen check does not see borderless-window games.
+        public Func<bool> WindowActive;
+        public bool PendingDeviceChange;
+        public bool TakePendingDeviceChange() { bool p = PendingDeviceChange; PendingDeviceChange = false; return p; }
+
+        // The device watcher saw a plug or unplug. Reads the connections only if the window is in front and idle;
+        // otherwise it is remembered and handled when the window is activated again.
+        public bool OnDeviceChanged()
+        {
+            if (!CanAct || WindowActive == null || !WindowActive()) { PendingDeviceChange = true; return false; }
+            PendingDeviceChange = false;
+            Do(delegate { DetectAndConnect(); });
+            return true;
+        }
+
         public IncaSnapshot InfoFor(DeviceRole role)
         {
             lock (infoLock) { IncaSnapshot s; return Info.TryGetValue(role, out s) ? s : null; }

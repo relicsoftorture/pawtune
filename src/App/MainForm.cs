@@ -22,6 +22,7 @@ namespace PawTune.App
         readonly QuietBanner quietBar = new QuietBanner();
         NotifyIcon tray;
         bool exiting;
+        bool closeDeferred;
         int current = -1;
 
         public MainForm(UiContext x)
@@ -94,12 +95,23 @@ namespace PawTune.App
             // dock order: fill first in the list is laid out last
             host.BringToFront();
 
-            x.Runner.StateChanged += delegate { RefreshStrip(); };
+            x.WindowActive = delegate { return Form.ActiveForm == this; };
+            x.Runner.StateChanged += delegate
+            {
+                RefreshStrip();
+                if (closeDeferred && !x.Working && !IsDisposed)
+                {
+                    closeDeferred = false;
+                    BeginInvoke((MethodInvoker)delegate { if (!IsDisposed) Close(); });
+                }
+            };
             x.C.Changed += delegate { x.Runner.Post(RefreshAll); };
             Activated += delegate { OnActivated2(); };
         }
 
         public int StatusBarHeight { get { return strip.Parent == null ? 0 : strip.Parent.Height; } }
+        // The user asked to close while a job was running; the window closes by itself when the job is done.
+        public bool CloseDeferred { get { return closeDeferred; } }
         public bool QuietBannerVisible { get { return quietBar.Visible; } }
 
         public PageBase CurrentPage { get { return current >= 0 ? pages[current] : null; } }
@@ -199,7 +211,7 @@ namespace PawTune.App
             guardText.SetText(string.Join("  |  ", guards.ToArray()));
             bool busy = x.Runner.Running || c.Busy;
             spinner.Active = busy;
-            busyText.SetText(busy ? "Working..." : (!string.IsNullOrEmpty(x.LastError) ? x.LastError : ""));
+            busyText.SetText(closeDeferred && busy ? "Finishing, then closing..." : (busy ? "Working..." : (!string.IsNullOrEmpty(x.LastError) ? x.LastError : "")));
             Control bottom = strip.Parent;
             if (bottom != null) LayoutStrip((Panel)bottom);
         }
@@ -212,7 +224,7 @@ namespace PawTune.App
         void OnActivated2()
         {
             // Window came to the front: retry connecting if nothing is connected (for example after a game closed).
-            if (x.C.Current == null && x.CanAct && !x.Demo && Visible) x.Do(delegate { x.DetectAndConnect(); });
+            if (!x.Demo && x.CanAct && Visible && (x.TakePendingDeviceChange() || x.C.Current == null)) x.Do(delegate { x.DetectAndConnect(); });
             else RefreshStrip();
         }
 
@@ -220,6 +232,22 @@ namespace PawTune.App
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            // A job in flight (an A/B test has changed the mouse and must put it back) is never abandoned by closing:
+            // ask it to stop and close when it is done. A second attempt may force it, after an explicit warning.
+            if (e.CloseReason != CloseReason.WindowsShutDown && x.Working)
+            {
+                bool force = closeDeferred && !x.Demo && MessageBox.Show(this,
+                    "PawTune is still finishing a test and putting your mouse's settings back. Closing now can leave the mouse on the test settings.\r\n\r\nClose anyway?",
+                    "PawTune", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                if (!force)
+                {
+                    e.Cancel = true;
+                    closeDeferred = true;
+                    x.StopWork();
+                    RefreshStrip();
+                    return;
+                }
+            }
             if (!exiting && e.CloseReason == CloseReason.UserClosing && x.C.CloseToTray && !x.Demo)
             {
                 e.Cancel = true;

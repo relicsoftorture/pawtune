@@ -190,12 +190,8 @@ namespace PawTune.App
             string sig = (stages == null ? "-" : Compx.Hex(stages)) + "/" + (active == null ? "-" : Compx.Hex(active));
             if (sig == dpiSig) return;
             dpiSig = sig;
-            DpiStage[] st = IncaDecode.DpiStages(stages);
-            int a = IncaDecode.ActiveStage(active);
-            if (st.Length == 0) return;
-            if (a < 0 || a >= st.Length) a = 0;   // which stage number the mouse reports is not verified; the box can be edited
-            int dpi = st[a].X;
-            if (dpi >= cpiDpi.Minimum && dpi <= cpiDpi.Maximum) cpiDpi.Value = dpi;
+            int? dpi = IncaDecode.ActiveDpi(stages, active);   // the reported stage number is 1-based
+            if (dpi.HasValue && dpi.Value >= cpiDpi.Minimum && dpi.Value <= cpiDpi.Maximum) cpiDpi.Value = dpi.Value;
         }
 
         Setting NeededSetting()
@@ -269,6 +265,7 @@ namespace PawTune.App
             int pairs = (int)pairsBox.Value, seconds = (int)secondsBox.Value;
             BenchHost host = new BenchHost(X, delegate(string t) { abProgress.Kind = TextKind.Muted; abProgress.SetText(t); abProgress.Visible = true; ArrangeAll(); });
             abHost = host;
+            X.RequestStop = delegate { host.Stop = true; };   // closing the window asks the test to finish and restore
             ClearAbResults();
             abProgress.Kind = TextKind.Muted;
             abProgress.SetText(X.Demo ? "Demo: using synthetic data..." : "Starting. A small capture window opens for each run.");
@@ -280,7 +277,7 @@ namespace PawTune.App
                 rep = X.C.RunAb(a, b, pairs, seconds, host);
                 o = BenchText.Ab(rep);
                 if (o.Valid) delta = Save(o, facts);
-            }, delegate { abHost = null; ShowAb(rep, o, delta); });
+            }, delegate { abHost = null; X.RequestStop = null; ShowAb(rep, o, delta); });
         }
 
         void ClearAbResults()

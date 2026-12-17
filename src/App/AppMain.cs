@@ -160,7 +160,9 @@ namespace PawTune.App
                 }
             }
             if (ctx.Demo) { BenchSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
-            form.Close();
+            DeviceChangeSelfTest(ctx, bad);
+            CloseSelfTest(ctx, form, bad);
+            if (!form.IsDisposed) form.Close();
             if (bad.Count > 0)
             {
                 foreach (string b in bad) Console.WriteLine("ui selftest: " + b);
@@ -255,6 +257,44 @@ namespace PawTune.App
             if (writes != 1) bad.Add("quiet: selftest did not reach its end");
         }
 
+        // Plug/unplug events only trigger reads while PawTune's own window is in front; otherwise they are remembered.
+        static void DeviceChangeSelfTest(UiContext ctx, List<string> bad)
+        {
+            Func<bool> before = ctx.WindowActive;
+            try
+            {
+                ctx.WindowActive = delegate { return false; };
+                bool started = ctx.OnDeviceChanged();
+                if (started || ctx.Runner.Running) bad.Add("device change: started a device read while PawTune was not in front");
+                if (!ctx.PendingDeviceChange) bad.Add("device change: the event was not remembered for when the window comes back");
+                ctx.WindowActive = delegate { return true; };
+                if (!ctx.OnDeviceChanged()) bad.Add("device change: did nothing while PawTune was in front");
+                for (int i = 0; i < 300 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                if (!ctx.CanAct) bad.Add("device change: the read did not finish");
+                if (ctx.PendingDeviceChange) bad.Add("device change: still pending after it was handled");
+            }
+            finally { ctx.WindowActive = before; }
+        }
+
+        // Closing the window while a job runs must not abandon the job (an A/B test has to put the user's setting
+        // back): the close waits, the job is asked to stop, and the window closes by itself once the job is done.
+        static void CloseSelfTest(UiContext ctx, MainForm form, List<string> bad)
+        {
+            bool stopAsked = false;
+            ctx.RequestStop = delegate { stopAsked = true; };
+            try
+            {
+                if (!ctx.Do(delegate { System.Threading.Thread.Sleep(500); })) { bad.Add("close: could not start a job"); return; }
+                form.Close();
+                if (form.IsDisposed) { bad.Add("close: the window closed while a job was running"); return; }
+                if (!form.CloseDeferred) bad.Add("close: the close was not marked as waiting for the job");
+                if (!stopAsked) bad.Add("close: the running job was not asked to stop");
+                for (int i = 0; i < 400 && !form.IsDisposed; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                if (!form.IsDisposed) bad.Add("close: the window did not close after the job ended");
+            }
+            finally { ctx.RequestStop = null; }
+        }
+
         static void Pump(UiContext ctx, int rounds)
         {
             for (int i = 0; i < rounds; i++)
@@ -288,7 +328,7 @@ namespace PawTune.App
             public DeviceWatcherHolder(UiContext ctx, bool demo)
             {
                 if (demo) return;
-                watcher = new DeviceWatcher(delegate { if (ctx.CanAct) ctx.Do(delegate { ctx.DetectAndConnect(); }); });
+                watcher = new DeviceWatcher(delegate { ctx.OnDeviceChanged(); });
             }
             public void Dispose() { if (watcher != null) watcher.Dispose(); }
         }

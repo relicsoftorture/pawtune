@@ -58,7 +58,7 @@ namespace PawTune.App
                 "It never flashes firmware and never touches a device that is in update (bootloader) mode.",
                 "Every change is a cycle: read the setting, write it, read it back, and put the old value back if the mouse didn't keep the new one. Each cycle is written to the journal below before the write happens.",
                 "A stock snapshot is saved before the first change, so there is always a way back.",
-                "It stays quiet while a game or full-screen app is in front, and it never reads or touches game processes.",
+                "It stays quiet while Windows reports a game or full-screen app in front. Games in a borderless window are not always reported that way, so PawTune only reads the mouse by itself (after a plug or unplug) while its own window is in front; everything else happens when you press a button. It never reads or touches game processes.",
                 "No drivers, no input injection, no always-on mouse listener. During a benchmark it reads only mouse motion and button timestamps, only while the test runs.",
                 "Every setting is labelled Experimental until it has been read back on your own INCA. Latency is not something software can measure, so nothing here claims it."
             };
@@ -102,7 +102,7 @@ namespace PawTune.App
             tr.Add(trayToggle, -1);
             tr.Add(new PText("Keep PawTune in the notification area when I close the window", TextKind.Body), 0);
             win.Add(tr);
-            win.Add(new PText("PawTune never starts with Windows by itself and runs no timers in the background. While the window is hidden it only reacts to the receiver or cable being plugged in or out, with a read-only look at the mouse that is skipped while a game is in front. Exit from the tray icon's menu.", TextKind.Muted));
+            win.Add(new PText("PawTune never starts with Windows by itself and runs no timers in the background. While the window is hidden PawTune does nothing; when you open it, it looks for the mouse again. Exit from the tray icon's menu.", TextKind.Muted));
             trayMsg = win.Add(new PText("", TextKind.Warn));
             trayMsg.Visible = false;
             trayToggle.CheckedChanged += delegate

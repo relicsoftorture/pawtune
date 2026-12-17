@@ -46,8 +46,8 @@ A row that verifies gets a **Verified** or **Stored only** badge. Any "Self-test
 ## 5. Repeat on the receiver
 
 1. Unplug the cable, plug the receiver in, move the mouse to wake it.
-2. **Device**: **Detect again**, then **Connect** on the **Wireless (8K receiver)** card. The notice and the stock snapshot are separate for this connection, so repeat step 2 (**I understand**, **Run self-test**) and step 3.
-3. Polling rate on the receiver offers 500 / 1000 / 2000 / 4000 / 8000 Hz. Verify it last. If the mouse stops answering after a polling change, plug the cable and use **Restore stock...** from there.
+2. **Device**: **Detect again**, then **Connect** on the **Wireless (8K receiver)** card. The notice you accepted earlier still counts, but the stock snapshot and the angle-snapping self-test are separate for this connection: check **Stock snapshot** shows saved, press **Run self-test** on **Tune**, then repeat step 3.
+3. Polling rate on the receiver offers 500 / 1000 / 2000 / 4000 / 8000 Hz. Verify it last. Verify moves it one step and straight back, so it should not strand the mouse. If the mouse ever stops answering after a polling change: switch it off and on, re-plug the receiver, **Connect** again and use **Restore stock...** on the receiver. Restoring over the cable is **not** a known way back (INFERRED: the cable and the receiver may store polling separately), so don't rely on it; LAMZU's Aurora can also set the rate.
 
 ## 6. Benchmarks (receiver, cable unplugged)
 

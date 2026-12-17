@@ -25,20 +25,22 @@
 
 ## Unlocking changes
 
-Per connection and firmware version, because the write commands come from documentation of similar LAMZU mice and are not captured on an INCA:
+The write commands come from documentation of similar LAMZU mice and are not captured on an INCA, so writes unlock in three steps:
 
-1. **Accept the notice** (Tune, "I understand").
-2. **A stock snapshot is saved** automatically when you connect. It is what the mouse held when PawTune first read it, **not factory settings**.
-3. **Run the angle-snapping self-test.** It changes the safest toggle, reads it back, puts the original back, reads that back and checks nothing else moved. Only then do the other settings unlock.
+1. **Accept the notice** (Tune, "I understand"). Once: it is remembered in `settings.json` for every connection.
+2. **A stock snapshot is saved** automatically the first time you connect (per connection and firmware version). It is what the mouse held when PawTune first read it, **not factory settings**. It counts only if the file loads and belongs to that connection; a damaged file keeps writes locked and the Device page says so. PawTune never overwrites it: move or delete a damaged one and connect again.
+3. **Run the angle-snapping self-test** (per connection and firmware version). It changes the safest toggle, reads it back, puts the original back, reads that back and checks nothing else moved. Only then do the other settings unlock.
 
 Each **Apply** then runs: read the current value, write a journal entry, write, read back. If the mouse did not keep the value, the old value is written back and verified. If that also fails, PawTune says so loudly and you use **Restore stock**.
+
+**Restore stock** needs the accepted notice and a loadable stock snapshot, but not the self-test, because it is the way back. It restores each setting on its own: one that will not go back is reported and does not undo the others.
 
 ## Labels
 
 | Badge | Meaning |
 |---|---|
-| **Verified** | Changed, read back and restored on your mouse, and PawTune can measure its effect (polling rate, DPI, debounce, angle snapping). |
-| **Stored only** | Changed, read back and restored on your mouse. Software cannot measure the effect (lift-off, sleep timeout, Motion Sync, Ripple, Hyper, Competitive). |
+| **Verified** | Changed, read back and restored on your mouse, and a PawTune test can show its effect (polling rate: Polling A/B; DPI: CPI check; click debounce: click test). |
+| **Stored only** | Changed, read back and restored on your mouse. No PawTune test measures the effect (angle snapping, lift-off, sleep timeout, Motion Sync, Ripple, Hyper, Competitive). |
 | **Experimental** | Not yet verified on your mouse. Run **Verify** on its row. |
 | **Unsupported** | PawTune can read it but knows no command to change it. |
 
@@ -55,7 +57,7 @@ The Safety page's **Open data folder** opens them.
 
 ## What it will not do
 
-- It sends nothing while a game or full-screen app is in front (a banner says so) and never touches a game process.
+- It sends nothing while Windows reports a game or full-screen app in front (a banner says so), and never touches a game process. Windows does not always report games running in a borderless window, so PawTune also reads the mouse by itself (after a plug or unplug) only while its own window is in front; everything else happens when you press a button.
 - It never sends anything to a device in update (bootloader) mode, and never flashes firmware.
 - It listens to mouse input only inside a benchmark capture window you start, and never injects input. No background listeners, no timers talking to the mouse.
 - It does not start with Windows, does not update itself and makes no network connections.
@@ -65,5 +67,6 @@ The Safety page's **Open data folder** opens them.
 - **Latency is not measurable in software.** The benchmarks measure how evenly reports reach Windows, noise, counts per distance, flick tails and click chatter. They never claim click, motion or wake-up latency.
 - Whether a higher polling rate helps depends on your PC and the receiver; the A/B test shows evenness, not feel. The wireless 8K finding in third-party testing is REPORTED, not something PawTune has confirmed.
 - The meanings of Hyper mode and Competitive mode are not documented; change one at a time.
-- DPI stage count is not editable; values are, in steps of 50 with X equal to Y.
+- The Tune page edits DPI stage values only, in steps of 50 with X equal to Y. Applying a profile or Restore stock can change the number of stages if the profile or the stock snapshot has a different count.
+- Closing the window while a test is running makes it finish (an A/B test puts your setting back) and then closes; a second close asks before it forces it.
 - Windows-only code (device access, Raw Input capture, tray, dialogs) is compiled by CI and exercised by a self-test there, but has not been run against a real INCA.
