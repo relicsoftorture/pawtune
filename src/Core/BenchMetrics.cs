@@ -49,6 +49,19 @@ namespace PawTune.Core
             return m;
         }
 
+        // One polling capture (the Diagnostics health check).
+        public static List<BenchMetric> Polling(PollingStats s)
+        {
+            List<BenchMetric> m = new List<BenchMetric>();
+            if (s == null || !s.Valid) return m;
+            m.Add(new BenchMetric("reports per second", s.ReportsPerSecond, "/s"));
+            m.Add(new BenchMetric("on-time intervals", s.Share1x * 100.0, "%"));
+            m.Add(new BenchMetric("p99 vs nominal", s.NominalUs > 0 ? s.P99Us / s.NominalUs : 0.0, "x"));
+            m.Add(new BenchMetric("stalls", s.Stalls, ""));
+            m.Add(new BenchMetric("missed slots", s.MissedSlots, ""));
+            return m;
+        }
+
         // Median across the usable runs of each condition. Excluded and invalid runs don't count.
         public static List<BenchMetric> Ab(AbReport r)
         {
@@ -57,13 +70,14 @@ namespace PawTune.Core
             for (int cond = 0; cond < 2; cond++)
             {
                 string p = cond == 0 ? "A " : "B ";
-                List<double> rate = new List<double>(), p99 = new List<double>(), max = new List<double>(),
+                List<double> rate = new List<double>(), p99 = new List<double>(), p99x = new List<double>(), max = new List<double>(),
                     stalls = new List<double>(), missed = new List<double>(), onTime = new List<double>();
                 foreach (AbRun run in r.Runs)
                 {
                     if (run.Condition != cond || run.Excluded || run.Stats == null || !run.Stats.Valid) continue;
                     rate.Add(run.Stats.ReportsPerSecond);
                     p99.Add(run.Stats.P99Us);
+                    p99x.Add(run.Stats.NominalUs > 0 ? run.Stats.P99Us / run.Stats.NominalUs : 0.0);
                     max.Add(run.Stats.MaxUs);
                     stalls.Add(run.Stats.Stalls);
                     missed.Add(run.Stats.MissedSlots);
@@ -72,6 +86,7 @@ namespace PawTune.Core
                 if (rate.Count == 0) continue;
                 m.Add(new BenchMetric(p + "reports per second", CaptureMath.Median(rate), "/s"));
                 m.Add(new BenchMetric(p + "p99 interval", CaptureMath.Median(p99), "us"));
+                m.Add(new BenchMetric(p + "p99 vs nominal", CaptureMath.Median(p99x), "x"));
                 m.Add(new BenchMetric(p + "max interval", CaptureMath.Median(max), "us"));
                 m.Add(new BenchMetric(p + "stalls", CaptureMath.Median(stalls), "per run"));
                 m.Add(new BenchMetric(p + "missed slots", CaptureMath.Median(missed), "per run"));

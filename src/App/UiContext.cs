@@ -53,6 +53,8 @@ namespace PawTune.App
         public AppPaths Paths;
         public bool Demo;
         public Func<bool> AuroraRunning = delegate { return false; };
+        public Func<int> DemoHz = delegate { return 1000; };   // demo only: the simulated mouse's current polling rate
+        public List<KeyValuePair<string, string>> Facts;        // environment facts, collected on demand
         public readonly Dictionary<DeviceRole, IncaSnapshot> Info = new Dictionary<DeviceRole, IncaSnapshot>();
         readonly object infoLock = new object();
         public string LastError;

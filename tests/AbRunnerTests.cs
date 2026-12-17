@@ -21,6 +21,7 @@ static class AbRunnerTests
         Run_NoDifference_VerdictSaysUnchanged();
         Differs_ShiftWithinAaNoise_IsNotADifference();
         Report_HasDisclaimerAndDeliveryWording();
+        Verdicts_DifferentRates_JudgeEvennessNotTheRate();
     }
 
     // Synthesizes a capture from the simulated mouse's current polling code, so the benchmark sees
@@ -160,9 +161,9 @@ static class AbRunnerTests
         double a = rep.Runs[0].Stats.ReportsPerSecond, b = rep.Runs[2].Stats.ReportsPerSecond;
         T.Ok(Math.Abs(a / b - 4.0) < 0.05, "run: A delivered about 4x the reports of B: " + a + " vs " + b);
         T.Eq("8000 Hz", rep.Runs[0].Name, "run: names");
-        bool anyDiffers = false;
-        foreach (string v in rep.Verdicts) if (v.StartsWith("Reports per second") && v.Contains("differs")) anyDiffers = true;
-        T.Ok(anyDiffers, "run: the reports/s verdict says it differs: " + string.Join(" | ", rep.Verdicts.ToArray()));
+        bool notCompared = false;
+        foreach (string v in rep.Verdicts) if (v.StartsWith("Reports per second") && v.Contains("not compared")) notCompared = true;
+        T.Ok(notCompared, "run: different rates: reports/s is not compared (it differs by design): " + string.Join(" | ", rep.Verdicts.ToArray()));
     }
 
     static void Run_CancelMidway_StillRestores()
@@ -226,6 +227,7 @@ static class AbRunnerTests
         Rig r = PollingRig();
         AbReport rep = r.Go(Hz(r.Sim.Role, 4000), Hz(r.Sim.Role, 4000), 2);
         T.Eq(0, r.Sim.Writes, "same: identical conditions write nothing (4000 Hz is already set)");
+        T.Eq(3, rep.Verdicts.Count, "same rate: the original three verdicts (reports/s, P99, stalls)");
         foreach (string v in rep.Verdicts)
             T.Ok(v.Contains("no difference") || v.Contains("not enough"), "same: verdict does not claim a difference: " + v);
     }
@@ -235,8 +237,23 @@ static class AbRunnerTests
         Rig r = PollingRig();
         AbReport rep = r.Go(Hz(r.Sim.Role, 8000), Hz(r.Sim.Role, 2000), 2);
         T.Ok(rep.Disclaimer.Contains("click") && rep.Disclaimer.Contains("motion") && rep.Disclaimer.Contains("not measure"), "disclaimer: " + rep.Disclaimer);
-        T.Eq(3, rep.Verdicts.Count, "verdicts: reports/s, P99, stalls");
+        T.Eq(4, rep.Verdicts.Count, "verdicts at different rates: reports/s (not compared), P99 vs nominal, on-time share, stalls");
         foreach (string v in rep.Verdicts) T.Ok(v.Contains("delivery to Windows"), "verdict wording: " + v);
+    }
+
+    static void Verdicts_DifferentRates_JudgeEvennessNotTheRate()
+    {
+        Rig r = PollingRig();
+        AbReport rep = r.Go(Hz(r.Sim.Role, 8000), Hz(r.Sim.Role, 2000), 2);
+        string p99 = null, onTime = null;
+        foreach (string v in rep.Verdicts)
+        {
+            if (v.StartsWith("P99 interval as a multiple of the nominal interval")) p99 = v;
+            if (v.StartsWith("On-time intervals")) onTime = v;
+            T.Ok(!v.StartsWith("P99 interval (") , "different rates: the absolute-time P99 verdict is gone: " + v);
+        }
+        T.Ok(p99 != null && p99.Contains("no difference"), "different rates: perfectly regular streams at 8000 and 2000 Hz have the same P99 relative to nominal: " + p99);
+        T.Ok(onTime != null && onTime.Contains("no difference"), "different rates: both are always on time: " + onTime);
     }
 
     static void Differs_ShiftWithinAaNoise_IsNotADifference()

@@ -20,6 +20,7 @@ static class BenchTests
         Metrics_Invalid_ProducesNothing();
         Metrics_Valid_Named();
         Metrics_Ab_MedianPerCondition();
+        Metrics_Polling_NamedAndInvalidEmpty();
         Synthetic_Polling_HitsNominal();
         Synthetic_AllAnalyzersAcceptTheirData();
         RunAb_Unlocked_RunsAndRestores();
@@ -239,11 +240,22 @@ static class BenchTests
         List<BenchMetric> m = BenchMetrics.Ab(rep);
         T.Ok(Has(m, "A reports per second") && Has(m, "B reports per second"), "ab: both conditions have metrics");
         T.Ok(Has(m, "A p99 interval") && Has(m, "B stalls"), "ab: p99 and stalls");
+        T.Ok(Has(m, "A p99 vs nominal") && Has(m, "B p99 vs nominal"), "ab: p99 relative to the nominal interval, comparable across rates");
         AbReport onlyA = new AbReport();
         onlyA.Runs.Add(RunOf(0, 1000, 0.02, 1, false));
         onlyA.Runs.Add(RunOf(1, 1000, 0.02, 2, true));
         List<BenchMetric> m2 = BenchMetrics.Ab(onlyA);
         T.Ok(Has(m2, "A reports per second") && !Has(m2, "B reports per second"), "ab: a condition with no valid run has no metrics");
+    }
+
+    static void Metrics_Polling_NamedAndInvalidEmpty()
+    {
+        PollingStats ok = PollingStats.Compute(SyntheticCapture.Polling(1000, 3, 0.02, 5), 1000);
+        List<BenchMetric> m = BenchMetrics.Polling(ok);
+        T.Ok(Has(m, "reports per second") && Has(m, "on-time intervals") && Has(m, "p99 vs nominal") && Has(m, "stalls") && Has(m, "missed slots"), "polling metrics");
+        PollingStats bad = PollingStats.Compute(SyntheticCapture.Polling(1000, 3, 0.02, 5), 0);
+        T.Eq(0, BenchMetrics.Polling(bad).Count, "polling metrics: an invalid result produces nothing");
+        T.Eq(0, BenchMetrics.Polling(null).Count, "polling metrics: null produces nothing");
     }
 
     static void Synthetic_Polling_HitsNominal()

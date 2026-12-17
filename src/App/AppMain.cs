@@ -13,7 +13,7 @@ namespace PawTune.App
         [STAThread]
         static int Main(string[] args)
         {
-            bool demo = false, selftest = false, unlock = false;
+            bool demo = false, selftest = false, unlock = false, autorun = false;
             string page = "Device";
             Size size = Size.Empty;
             for (int i = 0; i < args.Length; i++)
@@ -22,6 +22,7 @@ namespace PawTune.App
                 if (a == "--demo") demo = true;
                 else if (a == "--selftest-ui") selftest = true;
                 else if (a == "--unlock") unlock = true;
+                else if (a == "--autorun") autorun = true;
                 else if (a == "--page" && i + 1 < args.Length) page = args[++i];
                 else if (a == "--size" && i + 1 < args.Length) size = ParseSize(args[++i]);
                 else if (a == "--help" || a == "-h" || a == "/?")
@@ -29,6 +30,7 @@ namespace PawTune.App
                     Console.WriteLine("PawTune [--demo] [--page Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock]");
                     Console.WriteLine("  --demo     use a simulated INCA; nothing is sent to a real mouse");
                     Console.WriteLine("  --unlock   (demo only) pre-accept the notice and run the angle-snapping self-test on the simulated mouse");
+                    Console.WriteLine("  --autorun  (demo only, with --page Benchmark) run every benchmark once on synthetic data");
                     return 0;
                 }
             }
@@ -50,7 +52,12 @@ namespace PawTune.App
                 ctx.LastError = "Unexpected problem: " + e.Exception.Message;
                 try { ctx.Form.RefreshAll(); } catch (Exception) { }
             };
-            form.Shown += delegate { form.ShowPage(page); };
+            form.Shown += delegate
+            {
+                form.ShowPage(page);
+                BenchPage bp = form.CurrentPage as BenchPage;
+                if (demo && autorun && bp != null) bp.DemoRunAll(null);
+            };
             using (DeviceWatcherHolder holder = new DeviceWatcherHolder(ctx, demo))
                 Application.Run(form);
             ctx.C.Dispose();
@@ -65,7 +72,15 @@ namespace PawTune.App
             AppPaths paths;
             if (demo)
             {
-                provider = new SimulatedProvider();
+                SimulatedProvider sp = new SimulatedProvider();
+                provider = sp;
+                ctx.DemoHz = delegate
+                {
+                    DeviceRole role = ctx.C != null && ctx.C.Current != null ? ctx.C.Current.Role : DeviceRole.Receiver8K;
+                    byte[] v = sp.Sim(role).Get(Setting.PollingRate);
+                    int? hz = v != null && v.Length >= 2 ? IncaDecode.PollingHz(v[1]) : null;
+                    return hz.HasValue ? hz.Value : 1000;
+                };
                 string root = Path.Combine(Path.GetTempPath(), "pawtune-demo-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 paths = new AppPaths(Path.Combine(root, "stock"), Path.Combine(root, "data"));
             }
@@ -141,6 +156,7 @@ namespace PawTune.App
                     CheckBounds(p, MainForm.PageNames[i] + "@" + size.Width + "x" + size.Height, bad, true);
                 }
             }
+            if (ctx.Demo) BenchSelfTest(ctx, form, bad);
             form.Close();
             if (bad.Count > 0)
             {
@@ -150,6 +166,54 @@ namespace PawTune.App
             }
             Console.WriteLine("ui selftest: ok");
             return 0;
+        }
+
+        // Demo only: unlock, run every benchmark once on synthetic data, then check that all five runs were saved
+        // and that the page with its results still fits at both window sizes.
+        static void BenchSelfTest(UiContext ctx, MainForm form, List<string> bad)
+        {
+            if (ctx.C.Current == null) { ctx.C.Detect(); foreach (DeviceEntry e in ctx.C.Devices) if (e.Role == DeviceRole.Receiver8K) { ctx.C.Connect(e); break; } }
+            if (ctx.C.Current == null) { bad.Add("bench: the demo has no receiver to connect to"); return; }
+            ctx.C.AcknowledgeWrites();
+            ctx.C.Verify(Setting.AngleSnapping);
+            form.ClientSize = new Size(Theme.S(1160), Theme.S(760));
+            form.ShowPage("Benchmark");
+            Pump(ctx, 6);
+            BenchPage bp = form.CurrentPage as BenchPage;
+            if (bp == null) { bad.Add("bench: the Benchmark page did not open"); return; }
+            bool done = false;
+            bp.DemoRunAll(delegate { done = true; });
+            for (int i = 0; i < 3000 && !(done && ctx.CanAct); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+            if (!done || !ctx.CanAct) { bad.Add("bench: the demo run did not finish within 60 s"); return; }
+            Pump(ctx, 6);
+            int saved = Directory.Exists(ctx.Paths.Benchmarks) ? Directory.GetFiles(ctx.Paths.Benchmarks, "*.json").Length : 0;
+            if (saved != 5) bad.Add("bench: expected 5 saved runs, found " + saved);
+            if (!string.IsNullOrEmpty(ctx.LastError)) bad.Add("bench: " + ctx.LastError);
+            foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
+            {
+                form.ClientSize = size;
+                form.RefreshAll();
+                bp.ArrangeAll();
+                CheckBounds(bp, "Benchmark(results)@" + size.Width + "x" + size.Height, bad, true);
+            }
+
+            form.ShowPage("Diagnostics");
+            Pump(ctx, 10);
+            DiagnosticsPage dp = form.CurrentPage as DiagnosticsPage;
+            if (dp == null) { bad.Add("bench: the Diagnostics page did not open"); return; }
+            for (int i = 0; i < 500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+            dp.DemoRun();
+            for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+            Pump(ctx, 6);
+            saved = Directory.GetFiles(ctx.Paths.Benchmarks, "*.json").Length;
+            if (saved != 6) bad.Add("bench: expected 6 saved runs after the health check, found " + saved);
+            foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
+            {
+                form.ClientSize = size;
+                form.RefreshAll();
+                dp.ArrangeAll();
+                CheckBounds(dp, "Diagnostics(results)@" + size.Width + "x" + size.Height, bad, true);
+            }
         }
 
         static void Pump(UiContext ctx, int rounds)

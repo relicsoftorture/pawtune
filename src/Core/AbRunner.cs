@@ -208,6 +208,27 @@ namespace PawTune.Core
             Metric rps = delegate(PollingStats s) { return s.ReportsPerSecond; };
             Metric p99 = delegate(PollingStats s) { return s.P99Us; };
             Metric stalls = delegate(PollingStats s) { return s.Stalls; };
+            int hzA = 0, hzB = 0;
+            foreach (AbRun r in report.Runs)
+            {
+                if (r.NominalHz <= 0) continue;
+                if (r.Condition == 0 && hzA == 0) hzA = r.NominalHz;
+                if (r.Condition == 1 && hzB == 0) hzB = r.NominalHz;
+            }
+            if (hzA > 0 && hzB > 0 && hzA != hzB)
+            {
+                // Comparing polling rates: the rate and the interval lengths differ by design, so those are not
+                // judged. Evenness is: the P99 interval as a multiple of the nominal one, and the share of intervals
+                // that land on their slot.
+                Metric p99x = delegate(PollingStats s) { return s.NominalUs > 0 ? s.P99Us / s.NominalUs : 0.0; };
+                Metric onTime = delegate(PollingStats s) { return s.Share1x * 100.0; };
+                report.Verdicts.Add("Reports per second (delivery to Windows): not compared. A runs at " + hzA + " Hz and B at " + hzB
+                    + " Hz, so the rate and the interval lengths differ by design; judge evenness below.");
+                report.Verdicts.Add(Verdict(report, "P99 interval as a multiple of the nominal interval", " x", p99x));
+                report.Verdicts.Add(Verdict(report, "On-time intervals", " %", onTime));
+                report.Verdicts.Add(Verdict(report, "Stalls", "", stalls));
+                return;
+            }
             report.Verdicts.Add(Verdict(report, "Reports per second", "", rps));
             report.Verdicts.Add(Verdict(report, "P99 interval", " us", p99));
             report.Verdicts.Add(Verdict(report, "Stalls", "", stalls));

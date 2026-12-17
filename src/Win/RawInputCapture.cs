@@ -18,11 +18,19 @@ namespace PawTune.Win
     {
         public static RawCapture Run(int seconds, string deviceFilter)
         {
+            return Run(seconds, deviceFilter, null, null);
+        }
+
+        // `title` and `instruction` tell the user what to do during this particular test (move, stay still, click).
+        // Safe to call from a worker thread: a non-STA caller gets its own STA thread with its own message loop,
+        // so the app's UI thread is never blocked and no second message loop starts on it.
+        public static RawCapture Run(int seconds, string deviceFilter, string title, string instruction)
+        {
             if (seconds < 1) seconds = 1;
             RawCapture result = null;
             ThreadStart body = delegate
             {
-                using (CaptureForm f = new CaptureForm(seconds, deviceFilter))
+                using (CaptureForm f = new CaptureForm(seconds, deviceFilter, title, instruction))
                 {
                     Application.Run(f);
                     result = f.Result();
@@ -53,6 +61,7 @@ namespace PawTune.Win
         {
             readonly int seconds;
             readonly string filter;
+            readonly string instruction;
             readonly int capacity;
             readonly Dictionary<IntPtr, DeviceStamps> devices = new Dictionary<IntPtr, DeviceStamps>();
             readonly System.Windows.Forms.Timer stopTimer = new System.Windows.Forms.Timer();
@@ -64,22 +73,23 @@ namespace PawTune.Win
             int unreadable; // reports whose motion/buttons could not be read, so deltas are not trustworthy
             readonly uint mouseSize = (uint)Marshal.SizeOf(typeof(Native.RAWINPUTMOUSE));
 
-            public CaptureForm(int seconds, string filter)
+            public CaptureForm(int seconds, string filter, string title, string instruction)
             {
                 this.seconds = seconds;
                 this.filter = filter ?? "";
+                this.instruction = string.IsNullOrEmpty(instruction) ? "Click here, then keep moving the INCA in circles." : instruction;
                 capacity = Math.Min(seconds, 600) * 16000 + 1024; // 2x headroom over 8000 reports/s
-                Text = "PawTune: move the INCA in circles until this closes";
+                Text = string.IsNullOrEmpty(title) ? "PawTune: move the INCA in circles until this closes" : title;
                 TopMost = true;
                 StartPosition = FormStartPosition.CenterScreen;
                 FormBorderStyle = FormBorderStyle.FixedDialog;
                 MaximizeBox = false;
                 MinimizeBox = false;
-                ClientSize = new Size(460, 110);
+                ClientSize = new Size(460, 130);
                 status.Dock = DockStyle.Fill;
                 status.TextAlign = ContentAlignment.MiddleCenter;
                 status.Font = new Font("Segoe UI", 11f);
-                status.Text = "Click here, then keep moving the INCA in circles.";
+                status.Text = this.instruction;
                 Controls.Add(status);
                 stopTimer.Interval = seconds * 1000;
                 stopTimer.Tick += delegate { Close(); };
@@ -206,7 +216,7 @@ namespace PawTune.Win
             {
                 DeviceStamps b = Busiest();
                 double elapsed = (Stopwatch.GetTimestamp() - started) / (double)Stopwatch.Frequency;
-                status.Text = (b == null ? "No INCA movement yet. Move the INCA in circles." : b.Count + " INCA reports")
+                status.Text = instruction + "\n" + (b == null ? "No INCA reports yet" : b.Count + " INCA reports")
                     + "   (" + Math.Max(0, seconds - (int)elapsed) + " s left)";
             }
 
