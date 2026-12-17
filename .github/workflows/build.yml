@@ -1,0 +1,59 @@
+name: Build (Windows csc C# 5 + Mono)
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build, Core tests, replay probe, app and UI self-tests (Windows built-in csc)
+        shell: pwsh
+        run: ./build.ps1
+      - name: Live probe runs without an INCA (expects exit 2 "no INCA found")
+        shell: pwsh
+        run: |
+          .\out\PawTune-Probe.exe --no-capture --out out\live
+          $code = $LASTEXITCODE
+          if ($code -ne 2) { Write-Host "expected exit 2, got $code"; exit 1 }
+          exit 0
+      - name: Draw every page the way Windows draws it (demo data; a look at the native controls, not a test)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          # PawTune.exe is a GUI program: PowerShell does not wait for one unless told to.
+          $p = Start-Process -FilePath .\out\PawTune.exe -ArgumentList '--demo','--unlock','--render-dir','out\render-win' -Wait -PassThru
+          Write-Host "render exit code: $($p.ExitCode); files: $((Get-ChildItem out\render-win -ErrorAction SilentlyContinue | Measure-Object).Count)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PawTune-Renders
+          path: out/render-win
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PawTune-Probe
+          path: |
+            out/PawTune-Probe.exe
+            docs/probe.md
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PawTune-App
+          path: |
+            out/PawTune.exe
+            out/PawTune-Probe.exe
+            docs/app.md
+            docs/app-testing.md
+            docs/probe.md
+          if-no-files-found: error
+  mono:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Mono
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mono-mcs mono-runtime libmono-system-windows-forms4.0-cil libmono-system-management4.0-cil libmono-system-drawing4.0-cil xvfb libgdiplus
+      - name: Build, Core tests, replay probe, app and UI self-test (Mono, C# 5)
+        run: bash build.sh

@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using PawTune.Core;
+
+namespace PawTune.App
+{
+    // One honest card per technology other makers advertise: what it is, how well that is known, why PawTune
+    // doesn't ship it, and what PawTune does about the same goal. Nothing on this page changes the mouse.
+    internal sealed class LabPage : PageBase
+    {
+        sealed class Item
+        {
+            public string Title, Status, Evidence, What, Why, Instead;
+            public Item(string title, string status, string evidence, string what, string why, string instead)
+            { Title = title; Status = status; Evidence = evidence; What = what; Why = why; Instead = instead; }
+        }
+
+        static readonly Item[] Items = new Item[]
+        {
+            new Item("XBAB SensorLock", "Unsupported", "REPORTED",
+                "A firmware technique on the PAW3950: it times the sensor's frame capture to land just before a USB poll, which is different from Motion Sync (that only reshapes how data is reported). The makers quote about 37 microseconds from frame to poll on their wired mouse and about 80 on their wireless one.",
+                "The method is unpublished and the figures are the vendors' own, unchecked by anyone else. It lives in the mouse's firmware (and for wireless, the receiver's), and PawTune doesn't flash firmware. Nothing from another maker's firmware can simply be moved onto the INCA.",
+                "Measures what you can see from the PC: the Polling A/B test and the health check show how evenly reports arrive, and the Motion Sync on/off comparison shows what that existing setting changes. It claims no frame-timing gain."),
+            new Item("Finalmouse", "Research", "CONFIRMED",
+                "Finalmouse's useful contribution is XLAT, an open-source hardware tester that times the electrical click signal against the USB packet, plus a public latency database. Its mice use ordinary PixArt and Nordic parts; no Finalmouse frame-lock technology was found.",
+                "XLAT needs a circuit board and a wire soldered to the mouse's switch. That is hardware PawTune doesn't ask you to buy or modify, and nothing in software can see the switch close.",
+                "A software-only click test measures the shortest press the mouse reports and flags doubled clicks. It gives no click-latency number. If you ever want one, XLAT is the cheap route."),
+            new Item("WLMouse \"PureSync\"", "Unsupported", "CONFIRMED",
+                "Not a WLMouse technology: a small third-party project with binary-only firmware for a different mouse (another vendor ID). Its README warns against flashing other models. It claims to shorten the sensor's post-landing smoothing and to switch off slow-speed DPI downshift.",
+                "It is for a different mouse, ships no source and no measurements, and PawTune never flashes firmware. Running it on an INCA could damage the mouse.",
+                "The Flick tail test shows whether reports keep trailing after a hard stop, and a slow ruler swipe in the CPI check shows whether the sensor changes DPI at low speed. Both are measurements, not fixes."),
+            new Item("ATK HUB features", "Partly implemented", "CONFIRMED",
+                "ATK's software offers Motion Sync, ripple control, angle snapping, polling rate, debounce, lift-off, sleep timers and sensor modes. Community work has decoded these on ATK mice, with one contributor validating them by hand.",
+                "That validation is on ATK hardware. The INCA has its own command table; the sensor modes and some ATK extras aren't known to exist on it, and PawTune never tries commands it doesn't know.",
+                "The Tune page covers the equivalents the INCA does expose: polling, debounce, sleep, DPI stages, lift-off, angle snapping, Motion Sync, ripple, Hyper and Competitive. All stay Experimental until read back on your INCA."),
+            new Item("Receiver pacing", "Unsupported", "INFERRED",
+                "Part of the extra delay at 8K may come from how the receiver schedules reports to the PC. The receiver's chip is unknown and its firmware updater is separate.",
+                "Highest risk of all the ideas here: a bad receiver flash can leave the wireless link unusable, and there is no way to inspect what is inside. PawTune only reads from the receiver; it never writes to it or flashes it.",
+                "Diagnostics checks the environment around the receiver (port, power, USB path) and the health check shows how evenly its reports reach Windows."),
+            new Item("PAW3950 smoothing and DPI-downshift patches", "Unsupported", "REPORTED",
+                "Reportedly the stock PAW3950 smooths 2 frames above 5000 DPI and 16 frames for about 450 ms after the mouse is set down, and drops to a lower DPI during very slow movement. XBAB says both can be switched off, and Endgame Gear shipped toggles for them. TechPowerUp saw no smoothing on the INCA, which conflicts, so whether the INCA does this is not established.",
+                "The register values are not public, and no command that reaches the sensor's registers was found on the INCA (INFERRED). Changing them would need a firmware patch.",
+                "Detects instead of changes: the Flick tail and CPI tests. Staying at or below 5000 DPI avoids the above-5000 smoothing reported for the stock sensor."),
+            new Item("Stationary and smoothing filters", "Unsupported", "INFERRED",
+                "A filter that removes idle jitter, or smooths motion, either in the mouse or on the PC.",
+                "On the PC it would need a kernel filter driver, which carries anti-cheat risk and conflicts with PawTune's no-driver rule. In the mouse it needs firmware. A smoothing filter also adds delay, which is the opposite of the goal. PawTune does not filter or alter your input in any way.",
+                "The Stationary noise test measures how much a still mouse reports, so you can see whether there is anything for a filter to remove before anyone builds one.")
+        };
+
+        public LabPage(UiContext x)
+            : base(x, "Lab", "Technologies other makers advertise, and why each is not in PawTune (yet). Nothing on this page changes your mouse.")
+        {
+            PCard how = new PCard();
+            how.AddHeading("How to read this page");
+            HRow r1 = new HRow();
+            PBadge un = new PBadge(); un.Set("Unsupported", Theme.GreyFg, Theme.GreyBg);
+            r1.Add(un, -1);
+            r1.Add(new PText("Not built, and the card says why.", TextKind.Body), 0);
+            how.Add(r1);
+            HRow r2 = new HRow();
+            PBadge re = new PBadge(); re.Set("Research", Theme.SkyFg, Theme.SkyBg);
+            r2.Add(re, -1);
+            r2.Add(new PText("Studied; may become possible, or may live outside software.", TextKind.Body), 0);
+            how.Add(r2);
+            HRow r3 = new HRow();
+            PBadge pa = new PBadge(); pa.Set("Partly implemented", Theme.AmberFg, Theme.AmberBg);
+            r3.Add(pa, -1);
+            r3.Add(new PText("Some of it exists in PawTune, labelled Experimental.", TextKind.Body), 0);
+            how.Add(r3);
+            how.Add(new PText("The second badge says how well the claim is known: CONFIRMED (read in a primary source, or inspected), REPORTED (a vendor or a secondary source says so), INFERRED (reasoning, not checked). Ideas are not transplanted from other makers' mice onto the INCA, and firmware changes wait for their own safety gates.", TextKind.Muted));
+            AddCard(how);
+
+            foreach (Item it in Items) AddCard(Card(it));
+        }
+
+        static PCard Card(Item it)
+        {
+            PCard c = new PCard();
+            HRow head = new HRow();
+            head.Add(new PText(it.Title, TextKind.Heading), 0);
+            PBadge ev = new PBadge();
+            switch (it.Evidence)
+            {
+                case "CONFIRMED": ev.Set(it.Evidence, Theme.MintFg, Theme.MintBg); break;
+                case "REPORTED": ev.Set(it.Evidence, Theme.SkyFg, Theme.SkyBg); break;
+                default: ev.Set(it.Evidence, Theme.GreyFg, Theme.GreyBg); break;
+            }
+            PBadge st = new PBadge();
+            switch (it.Status)
+            {
+                case "Research": st.Set(it.Status, Theme.SkyFg, Theme.SkyBg); break;
+                case "Partly implemented": st.Set(it.Status, Theme.AmberFg, Theme.AmberBg); break;
+                default: st.Set(it.Status, Theme.GreyFg, Theme.GreyBg); break;
+            }
+            head.AddRight(ev, -1);
+            head.AddRight(st, -1);
+            c.Add(head);
+            c.Add(new PText(it.What, TextKind.Body));
+            c.Add(new PText("Why it isn't here: " + it.Why, TextKind.Muted));
+            c.Add(new PText("What PawTune does instead: " + it.Instead, TextKind.Body));
+            return c;
+        }
+    }
+}
