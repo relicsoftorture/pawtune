@@ -1,7 +1,7 @@
 // Puts the mouse back to the stock snapshot PawTune saved the first time it read every setting of a
 // connection. "Stock" means what the mouse held then (not necessarily factory defaults: if Aurora had changed
 // things before PawTune's first read, those changes are part of "stock"). Restoring goes through the same
-// ApplyPipeline as any change: each value is written, read back and journaled.
+// ApplyPipeline as any change: each value is written, read back and journaled, one setting at a time.
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -27,6 +27,13 @@ namespace PawTune.Core
             catch (System.Exception e) { error = "The stock snapshot could not be read: " + e.Message; return false; }
             string why;
             if (!SnapshotIo.TryParse(text, out stock, out why)) { stock = null; error = "The stock snapshot is not valid (" + why + "): " + path; return false; }
+            if (stock.Role != role)
+            {
+                string other = stock.Role.ToString();
+                stock = null;
+                error = "The stock snapshot is not valid (it is a snapshot of " + other + ", not " + role + "): " + path;
+                return false;
+            }
             error = null;
             return true;
         }
@@ -66,9 +73,14 @@ namespace PawTune.Core
             return plan;
         }
 
+        // Each setting on its own (read, write, read back, undo that one if it did not hold). A setting that will not
+        // go back neither stops the others nor undoes them: a partly restored mouse is closer to stock than a mouse
+        // that was put back to where it started, and every extra write is one more thing that can fail.
         public static List<ApplyResult> Run(ApplyPipeline pipe, List<SettingValue> plan)
         {
-            return pipe.ApplyBatch(plan);
+            List<ApplyResult> results = new List<ApplyResult>();
+            foreach (SettingValue v in plan) results.Add(pipe.Apply(v, true));
+            return results;
         }
     }
 }

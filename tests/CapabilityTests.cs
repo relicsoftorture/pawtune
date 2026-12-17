@@ -112,7 +112,10 @@ static class CapabilityTests
         T.Eq(Badge.StoredOnly, Capability.BadgeOf(Setting.MotionSync, c, st), "badge: motion sync StoredOnly (effect not measurable in software)");
         T.Eq(Badge.Experimental, Capability.BadgeOf(Setting.PollingRate, Ctx(DeviceRole.Receiver8K, "0.0.0.19", true, true), st), "badge: verification is per connection");
         T.Ok(Capability.EffectMeasurable(Setting.PollingRate) && Capability.EffectMeasurable(Setting.DpiStages)
-            && Capability.EffectMeasurable(Setting.Debounce) && Capability.EffectMeasurable(Setting.AngleSnapping), "badge: measurable set");
+            && Capability.EffectMeasurable(Setting.Debounce), "badge: measurable set (polling A/B, CPI check, click test)");
+        T.Ok(!Capability.EffectMeasurable(Setting.AngleSnapping), "badge: nothing in PawTune measures angle snapping, so it must not claim to");
+        st.Record(Setting.AngleSnapping, DeviceRole.Wired, "0.0.0.19", out msg);
+        T.Eq(Badge.StoredOnly, Capability.BadgeOf(Setting.AngleSnapping, c, st), "badge: a verified angle-snapping toggle is Stored only");
         T.Ok(!Capability.EffectMeasurable(Setting.MotionSync) && !Capability.EffectMeasurable(Setting.HyperMode)
             && !Capability.EffectMeasurable(Setting.CompetitiveMode) && !Capability.EffectMeasurable(Setting.SleepTimeout), "badge: not-measurable set");
         foreach (Badge b in new Badge[] { Badge.Verified, Badge.StoredOnly, Badge.Experimental, Badge.Unsupported })

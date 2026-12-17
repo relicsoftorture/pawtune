@@ -13,6 +13,8 @@ static class StockRestoreTests
         Plan_NeverIncludesReadOnlySettings();
         Run_RestoresSimToStock();
         Run_RestoresDpiStageCount();
+        TryLoad_BadHex_And_OtherRole_Rejected();
+        Run_OneRefusedSetting_DoesNotUndoTheOthers();
         TryLoad_FindsTheFileStockStoreWrote();
         TryLoad_Missing_And_CorruptJson_ReturnError();
         Profile_SaveLoad_RoundTrip();
@@ -141,6 +143,49 @@ static class StockRestoreTests
         T.Ok(!StockRestore.TryLoad(dir, DeviceRole.Wired, null, out s, out err), "load: unknown firmware gives an error");
         T.Ok(!StockRestore.TryLoad(dir, DeviceRole.Wired, "../x", out s, out err), "load: firmware text can't escape the folder");
         T.Ok(!StockRestore.TryLoad(dir, DeviceRole.Wired, "0.0.0.19\n", out s, out err), "load: trailing newline in the firmware text is rejected");
+    }
+
+    static void TryLoad_BadHex_And_OtherRole_Rejected()
+    {
+        string dir = SimTest.TempDir();
+        SimulatedInca sim = new SimulatedInca(DeviceRole.Wired);
+        string good = Read(sim).ToJson();
+        string path = Path.Combine(dir, "stock-Wired-0.0.0.19.json");
+        IncaSnapshot s; string err;
+        File.WriteAllText(path, good);
+        T.Ok(StockRestore.TryLoad(dir, DeviceRole.Wired, "0.0.0.19", out s, out err), "load: the untouched snapshot loads: " + err);
+        // a raw value that is not hex used to load and then throw inside the restore preview
+        string badHex = System.Text.RegularExpressions.Regex.Replace(good, "\"raw\": ?\"[0-9a-f ]+\"", "\"raw\": \"zz\"");
+        T.Ok(badHex != good, "load: the test file really was changed");
+        File.WriteAllText(path, badHex);
+        T.Ok(!StockRestore.TryLoad(dir, DeviceRole.Wired, "0.0.0.19", out s, out err) && err.Contains("not valid"), "load: bad hex is rejected as not valid: " + err);
+        // a snapshot of another connection copied under this connection's name
+        File.WriteAllText(path, Read(new SimulatedInca(DeviceRole.Receiver8K)).ToJson());
+        T.Ok(!StockRestore.TryLoad(dir, DeviceRole.Wired, "0.0.0.19", out s, out err) && err.Contains("Receiver8K"), "load: a snapshot of another connection is rejected: " + err);
+    }
+
+    // The way back must not give up on everything because one setting will not go back.
+    static void Run_OneRefusedSetting_DoesNotUndoTheOthers()
+    {
+        SimulatedInca sim = new SimulatedInca(DeviceRole.Wired);
+        IncaSnapshot stock = Read(sim);
+        sim.Set(Setting.Debounce, Compx.FromHex("01 07"));
+        sim.Set(Setting.MotionSync, Compx.FromHex("01 01"));
+        sim.IgnoredSettings.Add(Setting.MotionSync);            // the mouse acknowledges this one and keeps its value
+        List<string> skipped;
+        List<SettingValue> plan = StockRestore.Plan(stock, Read(sim), out skipped);
+        T.Ok(Settings(plan).Contains(Setting.Debounce) && Settings(plan).Contains(Setting.MotionSync), "partial restore: both are planned");
+        ApplyPipeline pipe = new ApplyPipeline(SimTest.Client(sim, new SimTest.AllGrants()), DeviceRole.Wired, new Journal(Path.Combine(SimTest.TempDir(), "j.jsonl")));
+        int before = sim.Writes;
+        List<ApplyResult> results = StockRestore.Run(pipe, plan);
+        T.Eq(2, results.Count, "partial restore: both settings were tried");
+        foreach (ApplyResult r in results)
+        {
+            if (r.Setting == Setting.Debounce) T.Eq(ApplyStatus.Applied, r.Status, "partial restore: debounce went back: " + r.Message);
+            if (r.Setting == Setting.MotionSync) T.Eq(ApplyStatus.NotApplied, r.Status, "partial restore: motion sync is reported as not applied");
+        }
+        T.Eq("01 00", Compx.Hex(sim.Get(Setting.Debounce)), "partial restore: debounce stays at stock instead of being rewritten");
+        T.Eq(2, sim.Writes - before, "partial restore: one write per setting, no undo writes for the one that did go back");
     }
 
     static SettingProfile Sample()

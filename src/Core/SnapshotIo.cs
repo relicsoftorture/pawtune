@@ -41,6 +41,11 @@ namespace PawTune.Core
                 FieldReading r = new FieldReading();
                 r.Setting = setting;
                 r.RawHex = Text(f, "raw");
+                if (r.RawHex != null)
+                {
+                    try { Compx.FromHex(r.RawHex); }
+                    catch (FormatException) { error = "the raw value of " + setting + " is not hex"; return false; }
+                }
                 r.Value = Text(f, "value");
                 r.Error = Text(f, "error");
                 result.Fields.Add(r);

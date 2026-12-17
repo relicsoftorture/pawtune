@@ -53,10 +53,11 @@ namespace PawTune.Core
             return Badge.Experimental;
         }
 
-        // Settings whose effect the benchmarks can show (reports/s, CPI check, chatter test, angle-snap diagnostics).
+        // Settings whose effect a PawTune benchmark can show: polling A/B (reports/s), the CPI check, the click test.
+        // Angle snapping is not here: nothing in PawTune measures it, so it can be Stored only at best.
         public static bool EffectMeasurable(Setting s)
         {
-            return s == Setting.PollingRate || s == Setting.DpiStages || s == Setting.Debounce || s == Setting.AngleSnapping;
+            return s == Setting.PollingRate || s == Setting.DpiStages || s == Setting.Debounce;
         }
 
         public static string Explain(Badge b)

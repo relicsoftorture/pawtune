@@ -58,7 +58,8 @@ namespace PawTune.Core
         readonly AppSettings settings;
         readonly object gate = new object();
         bool busy, restoring;
-        int notifyingThread = -1;
+        // "This thread is inside a Changed handler". Per thread, so overlapping raises on different threads can't leave it stuck.
+        readonly ThreadLocal<bool> inChanged = new ThreadLocal<bool>();
         IFeatureChannel channel;
         CompxClient client;
         ApplyPipeline pipe;
@@ -104,7 +105,7 @@ namespace PawTune.Core
         }
         public bool Busy { get { lock (gate) { return busy; } } }
 
-        public void Dispose() { DropConnection(); }
+        public void Dispose() { DropConnection(); inChanged.Dispose(); }
 
         // ---- no device traffic -------------------------------------------------------------------
 
@@ -179,12 +180,21 @@ namespace PawTune.Core
             return c;
         }
 
-        // Putting the mouse back to what it held is the safest write there is, so Restore stock does not wait
-        // for the acknowledgement or the self-test ladder: it needs a known firmware and a saved snapshot.
+        // Putting the mouse back to what it held is the safest write there is, so Restore stock does not wait for
+        // the angle-snapping self-test. It still writes to the mouse, so it needs the accepted notice, a known
+        // firmware and a stock snapshot that loads.
         bool RestoreAllowed(Setting s)
         {
-            return IncaWrites.Get(s) != null && Current != null && !IncaIds.IsBootloader(Current.Role)
-                && Current.Role != DeviceRole.Unknown && !string.IsNullOrEmpty(Firmware) && StockSaved;
+            return IncaWrites.Get(s) != null && RestoreAvailable;
+        }
+
+        public bool RestoreAvailable
+        {
+            get
+            {
+                return settings.Acknowledged && Current != null && !IncaIds.IsBootloader(Current.Role)
+                    && Current.Role != DeviceRole.Unknown && !string.IsNullOrEmpty(Firmware) && StockSaved;
+            }
         }
 
         // ---- device operations (single-flight; refuse while a game is in front) -----------------
@@ -346,6 +356,7 @@ namespace PawTune.Core
             {
                 RestoreNotes = new List<string>();
                 if (pipe == null) return One(Refused(Setting.ActiveProfile, "Not connected to a mouse."));
+                if (!settings.Acknowledged) return One(Refused(Setting.ActiveProfile, "Accept the untested-writes notice on the Tune page first: Restore stock writes to the mouse too. Nothing was changed."));
                 IncaSnapshot stock; string err;
                 if (!StockSaved || !StockRestore.TryLoad(paths.StockDir, Current.Role, Firmware, out stock, out err))
                 {
@@ -362,9 +373,11 @@ namespace PawTune.Core
                 finally { restoring = false; }
                 ReadLatest();
                 RefreshNotice();
+                int restored = 0;
+                foreach (ApplyResult a in results) if (a.Ok) restored++;
                 Status = results.Count == 0
                     ? (skipped.Count == 0 ? "The mouse already matches its stock snapshot." : skipped[0])
-                    : "Restore finished: " + results.Count + " setting(s) processed.";
+                    : "Restore finished: " + restored + " of " + results.Count + " setting(s) back at stock and read back.";
                 return results;
             }, delegate(string why) { return One(Refused(Setting.ActiveProfile, why)); });
         }
@@ -404,7 +417,7 @@ namespace PawTune.Core
         {
             lock (gate)
             {
-                if (notifyingThread == Thread.CurrentThread.ManagedThreadId)
+                if (inChanged.Value)
                     throw new InvalidOperationException("A Changed handler must not start a device operation.");
                 if (busy) throw new InvalidOperationException("Another device operation is still running.");
                 busy = true;
@@ -425,10 +438,10 @@ namespace PawTune.Core
         {
             Action handler = Changed;
             if (handler == null) return;
-            int previous = notifyingThread;
-            notifyingThread = Thread.CurrentThread.ManagedThreadId;
+            bool previous = inChanged.Value;
+            inChanged.Value = true;
             try { handler(); }
-            finally { notifyingThread = previous; }
+            finally { inChanged.Value = previous; }
         }
 
         void ReadLatest()
@@ -451,8 +464,12 @@ namespace PawTune.Core
             string msg;
             bool saved = StockStore.TrySave(Latest, paths.StockDir, out msg);
             string file = StockStore.PathFor(paths.StockDir, Current.Role, Firmware);
-            StockSaved = File.Exists(file);
-            StockMessage = StockSaved && !saved && !msg.Contains("already exists") ? "Stock snapshot on file (kept): " + file : msg;
+            // "Saved" means a file that loads and belongs to this connection: a corrupt one is no way back.
+            IncaSnapshot onFile; string why;
+            StockSaved = StockRestore.TryLoad(paths.StockDir, Current.Role, Firmware, out onFile, out why);
+            if (StockSaved) StockMessage = !saved && !msg.Contains("already exists") ? "Stock snapshot on file (kept): " + file : msg;
+            else if (File.Exists(file)) StockMessage = why + " PawTune never overwrites a stock file: move or delete it, then connect again to save a fresh snapshot.";
+            else StockMessage = msg;
         }
 
         void RefreshNotice()

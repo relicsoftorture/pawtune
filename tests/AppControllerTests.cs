@@ -23,7 +23,10 @@ static class AppControllerTests
         ReadInfo_UsesReadOnlyPolicy();
         Apply_RefreshesLatest();
         RestoreStock_PutsSimBack();
-        RestoreStock_WorksWithoutAckOrVerification();
+        RestoreStock_NeedsTheNotice_NotTheSelfTest();
+        RestoreStock_OneSettingRefused_OthersStillRestored();
+        StockFile_Corrupt_Or_Foreign_KeepsWritesLocked();
+        Changed_OverlappingRaises_DoNotStickTheReentrancyGuard();
         ApplyProfile_AllOrRollback();
         ApplyProfile_LockedSetting_ZeroWrites();
         Settings_CorruptFile_TreatedAsNotAcknowledged();
@@ -181,7 +184,7 @@ static class AppControllerTests
 
         SelfTestResult t = r.C.Verify(Setting.AngleSnapping);
         T.Ok(t.Passed, "ladder: self-test: " + t.Message);
-        T.Eq(Badge.Verified, r.C.BadgeFor(Setting.AngleSnapping), "ladder: angle snapping is Verified (its effect is measurable)");
+        T.Eq(Badge.StoredOnly, r.C.BadgeFor(Setting.AngleSnapping), "ladder: angle snapping is Stored only (read back and restored; no PawTune test measures its effect)");
         T.Ok(File.Exists(r.Paths.Verified), "ladder: verified.json written");
         T.Ok(r.C.DecisionFor(Setting.Debounce).Allowed, "ladder: debounce unlocked");
         ApplyResult ok = r.C.Apply(SettingValue.DebounceMs(4));
@@ -323,19 +326,109 @@ static class AppControllerTests
         T.Eq(0, r.C.RestoreStock().Count, "restore: a second restore has nothing to do");
     }
 
-    static void RestoreStock_WorksWithoutAckOrVerification()
+    // Restore needs the accepted notice (it writes), but not the angle-snapping ladder (it is the way back).
+    static void RestoreStock_NeedsTheNotice_NotTheSelfTest()
     {
         Rig r = new Rig();
         SimulatedInca sim = r.ConnectWired();               // saves the stock snapshot
-        sim.Set(Setting.Debounce, Compx.FromHex("01 07"));  // changed behind PawTune's back (or by a crash)
+        sim.Set(Setting.Debounce, Compx.FromHex("01 07"));  // changed behind PawTune's back (Aurora, or a crash)
         AppController fresh = r.New(new AppPaths(r.Stock, SimTest.TempDir())); // new data dir: no acknowledgement, nothing verified
         T.Ok(fresh.Connect(r.Entry(DeviceRole.Wired)), "fresh restore: connect");
-        T.Ok(!fresh.DecisionFor(Setting.Debounce).Allowed, "fresh restore: ordinary writes are locked here");
+        int before = sim.Writes;
+        List<ApplyResult> refused = fresh.RestoreStock();
+        T.Ok(refused.Count == 1 && refused[0].Status == ApplyStatus.Refused, "fresh restore: refused before the notice is accepted");
+        T.Ok(refused.Count == 1 && refused[0].Message != null && refused[0].Message.ToLowerInvariant().Contains("notice"), "fresh restore: the reason names the notice");
+        T.Eq(before, sim.Writes, "fresh restore: and nothing was written");
+        T.Ok(!fresh.RestoreAvailable, "fresh restore: the Restore button state says it is not available yet");
+        fresh.AcknowledgeWrites();
+        T.Ok(fresh.RestoreAvailable, "fresh restore: available once the notice is accepted");
+        T.Ok(!fresh.DecisionFor(Setting.Debounce).Allowed, "fresh restore: ordinary writes are still locked behind the self-test");
         List<ApplyResult> results = fresh.RestoreStock();
         T.Eq(1, results.Count, "fresh restore: one value to put back");
-        T.Eq(ApplyStatus.Applied, results[0].Status, "fresh restore: applied: " + results[0].Message);
+        if (results.Count > 0) T.Eq(ApplyStatus.Applied, results[0].Status, "fresh restore: applied: " + results[0].Message);
         T.Eq("01 00", Compx.Hex(sim.Get(Setting.Debounce)), "fresh restore: back at stock");
         T.Ok(!fresh.DecisionFor(Setting.Debounce).Allowed, "fresh restore: and the lock is back on afterwards");
+    }
+
+    static void RestoreStock_OneSettingRefused_OthersStillRestored()
+    {
+        Rig r = new Rig();
+        SimulatedInca sim = r.ConnectWired();
+        r.Unlock();
+        r.C.Apply(SettingValue.DebounceMs(4));
+        r.C.Apply(SettingValue.Flag(Setting.MotionSync, true));
+        sim.IgnoredSettings.Add(Setting.MotionSync);        // the mouse now keeps its value for this one
+        int before = sim.Writes;
+        List<ApplyResult> results = r.C.RestoreStock();
+        T.Eq(2, results.Count, "partial: both settings tried");
+        T.Eq("01 00", Compx.Hex(sim.Get(Setting.Debounce)), "partial: debounce is at stock");
+        T.Eq(2, sim.Writes - before, "partial: no extra undo writes");
+        bool sawFailure = false;
+        foreach (ApplyResult a in results) if (a.Setting == Setting.MotionSync && a.Status == ApplyStatus.NotApplied) sawFailure = true;
+        T.Ok(sawFailure, "partial: motion sync is reported as not applied");
+        T.Ok(r.C.Status.Contains("1 of 2"), "partial: the status line counts what went back: " + r.C.Status);
+    }
+
+    // A stock file that cannot be used to go back must not count as "a way back" for the write gate.
+    static void StockFile_Corrupt_Or_Foreign_KeepsWritesLocked()
+    {
+        Rig r = new Rig();
+        SimulatedInca sim = r.ConnectWired();
+        string file = StockFile(r, DeviceRole.Wired);
+        string good = File.ReadAllText(file);
+        foreach (string bad in new string[] { "garbage{", good.Replace("\"Wired\"", "\"Receiver8K\"") })
+        {
+            File.WriteAllText(file, bad);
+            AppController fresh = r.New(new AppPaths(r.Stock, SimTest.TempDir()));
+            T.Ok(fresh.Connect(r.Entry(DeviceRole.Wired)), "bad stock: connect still works (reads are fine)");
+            T.Ok(!fresh.StockSaved, "bad stock: not counted as saved");
+            T.Ok(fresh.StockMessage != null && fresh.StockMessage.Contains("not valid"), "bad stock: the reason is shown: " + fresh.StockMessage);
+            fresh.AcknowledgeWrites();
+            int before = sim.Writes;
+            T.Ok(!fresh.DecisionFor(Setting.AngleSnapping).Allowed, "bad stock: even the first rung stays locked");
+            T.Eq(ApplyStatus.Refused, fresh.Apply(SettingValue.Flag(Setting.AngleSnapping, true)).Status, "bad stock: the write is refused");
+            T.Eq(ApplyStatus.Refused, fresh.RestoreStock()[0].Status, "bad stock: restore is refused, with a reason");
+            T.Eq(before, sim.Writes, "bad stock: nothing was written");
+        }
+    }
+
+    // Two operations on different threads can both be inside their Changed handlers; leaving them in either
+    // order must leave nobody marked as "inside a handler", or a later operation on that thread throws.
+    static void Changed_OverlappingRaises_DoNotStickTheReentrancyGuard()
+    {
+        Rig r = new Rig();
+        r.ConnectWired();
+        System.Threading.ManualResetEvent t1In = new System.Threading.ManualResetEvent(false), t2In = new System.Threading.ManualResetEvent(false);
+        System.Threading.ManualResetEvent t1Go = new System.Threading.ManualResetEvent(false), t2Go = new System.Threading.ManualResetEvent(false);
+        System.Threading.ManualResetEvent again = new System.Threading.ManualResetEvent(false);
+        int t1Id = -1, t2Id = -1; bool t1Blocking = true; Exception second = null;
+        r.C.Changed += delegate
+        {
+            int me = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            if (me == t1Id && t1Blocking) { t1Blocking = false; t1In.Set(); t1Go.WaitOne(5000); }
+            else if (me == t2Id) { t2In.Set(); t2Go.WaitOne(5000); }
+        };
+        System.Threading.Thread t1 = new System.Threading.Thread(delegate()
+        {
+            t1Id = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            r.C.Refresh();                       // blocks inside its Changed handler
+            again.WaitOne(5000);
+            try { r.C.Refresh(); } catch (Exception e) { second = e; }
+        });
+        System.Threading.Thread t2 = new System.Threading.Thread(delegate()
+        {
+            t2Id = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            r.C.Refresh();
+        });
+        t1.Start();
+        T.Ok(t1In.WaitOne(5000), "overlap: the first thread reached its handler");
+        t2.Start();
+        T.Ok(t2In.WaitOne(5000), "overlap: the second thread reached its handler while the first was still inside");
+        t1Go.Set(); t1.Join(0);                  // the first one leaves its handler first ...
+        System.Threading.Thread.Sleep(200);
+        t2Go.Set(); t2.Join(5000);               // ... the second one last
+        again.Set(); t1.Join(5000);
+        T.Ok(second == null, "overlap: a later operation on the first thread is not refused as re-entrant: " + (second == null ? "" : second.Message));
     }
 
     static void ApplyProfile_AllOrRollback()

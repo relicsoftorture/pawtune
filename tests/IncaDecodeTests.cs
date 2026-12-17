@@ -18,6 +18,7 @@ static class IncaDecodeTests
         PollingHz_UnknownCode_IsNull();
         FamilyOf();
         DpiStages_Capture();
+        ActiveDpi_StageNumbersAreOneBased();
         DpiStages_TruncatedPayload_ReturnsCompleteStagesOnly();
         ActiveStageAndProfile();
         Flag();
@@ -157,5 +158,17 @@ static class IncaDecodeTests
         T.Eq(null, IncaDecode.Flag(empty), "flag empty");
         T.Eq(null, IncaDecode.SleepSeconds(H("01 00")), "sleep short");
         T.Eq(-1, IncaDecode.Battery(H("00")).Percent, "battery short");
+    }
+
+    // docs/research/notes/lamzu-protocol-openmouse.md section 2: the active stage is 1-based, "01 02" = stage 2.
+    static void ActiveDpi_StageNumbersAreOneBased()
+    {
+        byte[] stages = Compx.FromHex("01 05 01 90 01 90 07 d0 07 d0 06 40 06 40 0c 80 0c 80 19 00 19 00"); // 400, 2000, 1600, 3200, 6400
+        T.Eq(2000, IncaDecode.ActiveDpi(stages, Compx.FromHex("01 02")) ?? -1, "active dpi: stage 2 is the second value");
+        T.Eq(400, IncaDecode.ActiveDpi(stages, Compx.FromHex("01 01")) ?? -1, "active dpi: stage 1 is the first value");
+        T.Eq(6400, IncaDecode.ActiveDpi(stages, Compx.FromHex("01 05")) ?? -1, "active dpi: stage 5 is the last value, not a fallback to stage 1");
+        T.Ok(IncaDecode.ActiveDpi(stages, Compx.FromHex("01 00")) == null, "active dpi: stage 0 does not exist");
+        T.Ok(IncaDecode.ActiveDpi(stages, Compx.FromHex("01 06")) == null, "active dpi: stage 6 of 5 does not exist");
+        T.Ok(IncaDecode.ActiveDpi(null, Compx.FromHex("01 02")) == null && IncaDecode.ActiveDpi(stages, null) == null, "active dpi: missing replies give null");
     }
 }

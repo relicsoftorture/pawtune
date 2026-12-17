@@ -119,6 +119,17 @@ namespace PawTune.Core
             return p != null && p.Length >= 2 ? p[1] : -1;
         }
 
+        // The DPI (X) of the active stage, or null when the two replies don't say. The stage number the mouse
+        // reports is 1-based ("01 02" = stage 2; CONFIRMED in docs/research/notes/lamzu-protocol-openmouse.md section 2).
+        public static int? ActiveDpi(byte[] stagesPayload, byte[] activePayload)
+        {
+            if (stagesPayload == null || activePayload == null) return null;
+            DpiStage[] stages = DpiStages(stagesPayload);
+            int n = ActiveStage(activePayload);
+            if (n < 1 || n > stages.Length) return null;
+            return stages[n - 1].X;
+        }
+
         public static bool? Flag(byte[] p)
         {
             if (p == null || p.Length < 2) return null;
