@@ -60,6 +60,7 @@ static class TestMain
     {
         if (args.Length > 0) T.FixtureDir = args[0];
         HarnessTests.Run();
+        CompxTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
