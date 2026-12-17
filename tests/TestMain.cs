@@ -74,6 +74,7 @@ static class TestMain
         SimulatedIncaTests.Run();
         ApplyPipelineTests.Run();
         CapabilityTests.Run();
+        StockRestoreTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
