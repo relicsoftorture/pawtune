@@ -114,6 +114,12 @@ namespace PawTune.Win
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern uint GetRawInputDeviceInfoW(IntPtr device, uint command, System.Text.StringBuilder data, ref uint size);
 
+        // ---- Shell: is a game or full-screen app in front? (no other process is inspected)
+        [DllImport("shell32.dll")]
+        public static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("user32.dll")]
+        public static extern bool SetProcessDPIAware();
+
         // ---- Configuration Manager (device tree walk for the USB parent chain)
         public const int CR_SUCCESS = 0;
 
