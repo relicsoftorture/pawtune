@@ -1,5 +1,5 @@
 # Windows build + tests with the built-in .NET Framework compiler (csc v4.0.30319 = C# 5).
-# Same steps as build.sh. Exits non-zero on any failure.
+# Same steps as build.sh, plus the live-provider UI self-test in CI. Exits non-zero on any failure.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -38,4 +38,30 @@ if (-not (Select-String -Path out\replay\summary.txt -SimpleMatch -Quiet -Patter
 if (-not (Select-String -Path out\replay\commands-sent.txt -SimpleMatch -Quiet -Pattern 't02 p01 c80')) { Fail 'commands-sent.txt is missing reads' }
 if (Select-String -Path out\replay\commands-sent.txt -CaseSensitive -Quiet -Pattern ' c[0-7][0-9a-f]') { Fail 'write opcode in commands-sent.txt' }
 Write-Host 'probe replay: ok'
+
+# The app: Core + Win + App in one exe. Win32 calls stay in src/Win; the UI layer has none.
+if (Select-String -Path src\App\*.cs -Pattern 'DllImport' -Quiet) { Fail 'DllImport in src/App' }
+$app = @(Get-ChildItem src\App\*.cs | ForEach-Object { $_.FullName })
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /out:out\PawTune.exe `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll $core $win $app
+if ($LASTEXITCODE -ne 0) { Fail 'compiling PawTune.exe' }
+
+# PawTune.exe is a GUI program, so its console output is captured to a file. A hung window is killed after 4 minutes.
+function Invoke-UiSelfTest([string[]]$argList, [string]$label) {
+    $log = Join-Path $PWD "out\selftest-$label.txt"
+    $p = Start-Process -FilePath (Join-Path $PWD 'out\PawTune.exe') -ArgumentList $argList -PassThru -NoNewWindow `
+        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $null = $p.Handle   # keeps the exit code readable once the process has ended
+    if (-not $p.WaitForExit(240000)) { try { $p.Kill() } catch { }; Fail "ui selftest ($label) did not finish in 240 s" }
+    $text = ''
+    if (Test-Path $log) { $text = [string](Get-Content $log -Raw) }
+    if ($p.ExitCode -ne 0 -or $text -notmatch 'ui selftest: ok') { Write-Host $text; Fail "ui selftest ($label) exited $($p.ExitCode)" }
+    Write-Host "ui selftest ($label): ok"
+}
+# With the simulated INCA: nothing is sent to a real mouse.
+Invoke-UiSelfTest @('--demo', '--selftest-ui') 'demo'
+# Without --demo the app builds the real Windows device provider and may read a connected INCA (and save its stock
+# snapshot), so this pass runs only on the CI runner, which has no mouse of its own to read.
+if ($env:GITHUB_ACTIONS -eq 'true') { Invoke-UiSelfTest @('--selftest-ui') 'live' }
+else { Write-Host 'ui selftest (live provider): skipped here; it runs in CI because it could read your real INCA' }
 exit 0

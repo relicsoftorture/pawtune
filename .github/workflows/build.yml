@@ -8,7 +8,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Build, Core tests, replay probe (Windows built-in csc)
+      - name: Build, Core tests, replay probe, app and UI self-tests (Windows built-in csc)
         shell: pwsh
         run: ./build.ps1
       - name: Live probe runs without an INCA (expects exit 2 "no INCA found")
@@ -25,6 +25,16 @@ jobs:
             out/PawTune-Probe.exe
             docs/probe.md
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PawTune-App
+          path: |
+            out/PawTune.exe
+            out/PawTune-Probe.exe
+            docs/app.md
+            docs/app-testing.md
+            docs/probe.md
+          if-no-files-found: error
   mono:
     runs-on: ubuntu-latest
     steps:
@@ -32,6 +42,6 @@ jobs:
       - name: Install Mono
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq mono-mcs mono-runtime libmono-system-windows-forms4.0-cil libmono-system-management4.0-cil libmono-system-drawing4.0-cil
-      - name: Build, Core tests, replay probe (Mono, C# 5)
+          sudo apt-get install -y -qq mono-mcs mono-runtime libmono-system-windows-forms4.0-cil libmono-system-management4.0-cil libmono-system-drawing4.0-cil xvfb libgdiplus
+      - name: Build, Core tests, replay probe, app and UI self-test (Mono, C# 5)
         run: bash build.sh

@@ -1,0 +1,69 @@
+# PawTune app: what it does
+
+`PawTune.exe` changes the settings the stock LAMZU firmware already stores, checks each change by reading it back, and measures what software can measure. It does not replace the firmware or install a driver.
+
+**State: built, not yet run on a real INCA.** Every setting is labelled **Experimental** until your own INCA verifies it. Test it with [`app-testing.md`](app-testing.md).
+
+## Get it and run it
+
+1. Download the **PawTune-App** artifact from the latest CI run (Actions, then **Build (Windows csc C# 5 + Mono)**) and unzip it.
+2. Close LAMZU Aurora. Both programs use the same configuration channel.
+3. Run `PawTune.exe`. It needs no install; .NET Framework 4.8 ships with Windows 11. The exe is unsigned, so SmartScreen may warn: **More info**, then **Run anyway**.
+4. `PawTune.exe --demo` runs everything against a simulated INCA and sends nothing to hardware. Demo numbers say nothing about a real mouse.
+
+## Pages
+
+| Page | What it does |
+|---|---|
+| **Device** | Finds the INCA. Wireless (8K receiver) and Wired (USB cable) are shown separately: mouse and receiver firmware, battery, polling rate, active profile, DPI stages, stock snapshot. Connect and Read again are per connection. PawTune connects to the wireless receiver first. |
+| **Tune** | Unlocks writes (three steps, below), then changes polling rate, click debounce, sleep timeout, DPI stage values, lift-off distance, angle snapping, Motion Sync, Ripple control, Hyper mode and Competitive mode. Each row has **Apply** and **Verify**. Active profile, active DPI stage and separate X/Y are shown, not changed. |
+| **Profiles** | Saves the current settings as a named profile, applies or deletes profiles, exports and imports a backup (profiles only), and holds **Restore stock**, which shows exactly what will change before it writes. |
+| **Benchmark** | Polling A/B plus stationary noise, CPI check, flick tail, click and chatter. Every result says what it measures (reports reaching Windows), compares with the previous run of the same kind, and is saved. A card lists what is not measurable here. |
+| **Diagnostics** | Facts about this PC (Windows build, CuteOS IMOD and Raw Accel traces, the USB path to the receiver and whether Windows may power it off), each hint labelled REPORTED or INFERRED; running programs that can get in the way; a 5 second polling health check; guidance for steady 8K. |
+| **Safety** | The rules in plain words, which write-gate steps are met, the journal of every write, recovery guidance, the close-to-tray setting, and **Open data folder**. |
+| **Lab** | One card per feature seen elsewhere (SensorLock, Finalmouse, PureSync, ATK HUB, receiver pacing, PAW3950 smoothing, filters), each with a status and an evidence label. Nothing on this page changes the mouse. |
+
+## Unlocking changes
+
+Per connection and firmware version, because the write commands come from documentation of similar LAMZU mice and are not captured on an INCA:
+
+1. **Accept the notice** (Tune, "I understand").
+2. **A stock snapshot is saved** automatically when you connect. It is what the mouse held when PawTune first read it, **not factory settings**.
+3. **Run the angle-snapping self-test.** It changes the safest toggle, reads it back, puts the original back, reads that back and checks nothing else moved. Only then do the other settings unlock.
+
+Each **Apply** then runs: read the current value, write a journal entry, write, read back. If the mouse did not keep the value, the old value is written back and verified. If that also fails, PawTune says so loudly and you use **Restore stock**.
+
+## Labels
+
+| Badge | Meaning |
+|---|---|
+| **Verified** | Changed, read back and restored on your mouse, and PawTune can measure its effect (polling rate, DPI, debounce, angle snapping). |
+| **Stored only** | Changed, read back and restored on your mouse. Software cannot measure the effect (lift-off, sleep timeout, Motion Sync, Ripple, Hyper, Competitive). |
+| **Experimental** | Not yet verified on your mouse. Run **Verify** on its row. |
+| **Unsupported** | PawTune can read it but knows no command to change it. |
+
+Facts carry an evidence label: **CONFIRMED** (seen on an INCA or in the INCA capture), **REPORTED** (documented for a sister LAMZU mouse or by a third party), **INFERRED** (a conclusion from other facts). Sources are in [`research/`](research/).
+
+## Where the files are
+
+| File | Location |
+|---|---|
+| Stock snapshots `stock-<connection>-<firmware>.json` | `%ProgramData%\PawTune` (never overwritten) |
+| `journal.jsonl`, `verified.json`, `settings.json`, `profiles\`, `benchmarks\` | `%LOCALAPPDATA%\PawTune` |
+
+The Safety page's **Open data folder** opens them.
+
+## What it will not do
+
+- It sends nothing while a game or full-screen app is in front (a banner says so) and never touches a game process.
+- It never sends anything to a device in update (bootloader) mode, and never flashes firmware.
+- It listens to mouse input only inside a benchmark capture window you start, and never injects input. No background listeners, no timers talking to the mouse.
+- It does not start with Windows, does not update itself and makes no network connections.
+
+## Limits to know
+
+- **Latency is not measurable in software.** The benchmarks measure how evenly reports reach Windows, noise, counts per distance, flick tails and click chatter. They never claim click, motion or wake-up latency.
+- Whether a higher polling rate helps depends on your PC and the receiver; the A/B test shows evenness, not feel. The wireless 8K finding in third-party testing is REPORTED, not something PawTune has confirmed.
+- The meanings of Hyper mode and Competitive mode are not documented; change one at a time.
+- DPI stage count is not editable; values are, in steps of 50 with X equal to Y.
+- Windows-only code (device access, Raw Input capture, tray, dialogs) is compiled by CI and exercised by a self-test there, but has not been run against a real INCA.
