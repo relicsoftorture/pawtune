@@ -78,8 +78,8 @@ namespace PawTune.App
             ab.Add(r3);
             abProgress = ab.Add(new PText("", TextKind.Muted));
             abHead = ab.Add(new PText("", TextKind.Bold));
-            abRuns = new FillList(Theme.S(210), new string[] { "Run", "Condition", "Reports/s", "p99 interval (us)", "Max interval (us)", "Stalls", "Missed slots", "Pauses", "Note" },
-                new int[] { 7, 13, 11, 13, 13, 7, 9, 7, 20 });
+            abRuns = new FillList(Theme.S(210), new string[] { "Run", "Condition", "Reports/s", "p99 (us)", "Max (us)", "Stalls", "Missed", "Pauses", "Note" },
+                new int[] { 8, 13, 12, 11, 11, 8, 9, 8, 20 });
             ab.Add(abRuns);
             abRunsNote = ab.Add(new PText("Reports/s, max interval, stalls and missed slots leave out pauses (gaps over 100 ms) in your movement. A run that was repeated shows as \"2nd try\".", TextKind.Muted));
             abLines = ab.Add(new PText("", TextKind.Body));

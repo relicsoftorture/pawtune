@@ -29,7 +29,7 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          foreach ($n in 'Benchmark-1','Benchmark-2','Benchmark-1-screen','Benchmark-2-screen') {
+          foreach ($n in 'Benchmark-1','Safety-2','Safety-1','Tune-1') {
             $f = "out\render-win\$n.png"
             if (Test-Path $f) {
               $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f))

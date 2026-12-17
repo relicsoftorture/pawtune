@@ -556,7 +556,8 @@ namespace PawTune.App
             c.DropDownStyle = ComboBoxStyle.DropDownList;
             c.FlatStyle = FlatStyle.Flat;
             c.Font = Theme.Body;
-            c.BackColor = Theme.Card;
+            c.ForeColor = Theme.Ink;
+            c.BackColor = Color.White;
             c.Width = width;
             c.Items.AddRange(items);
             if (items.Length > 0) c.SelectedIndex = 0;
@@ -568,7 +569,9 @@ namespace PawTune.App
             NumericUpDown n = new NumericUpDown();
             n.Minimum = min; n.Maximum = max; n.Value = Math.Max(min, Math.Min(max, value));
             n.Font = Theme.Body;
-            n.Width = width;
+            n.ForeColor = Theme.Ink;
+            n.BackColor = Color.White;
+            n.Width = Math.Max(width, Theme.S(72));      // room for two digits beside the spin buttons at any scaling
             n.BorderStyle = BorderStyle.FixedSingle;
             return n;
         }
@@ -577,6 +580,8 @@ namespace PawTune.App
         {
             TextBox t = new TextBox();
             t.Font = Theme.Body;
+            t.ForeColor = Theme.Ink;
+            t.BackColor = Color.White;
             t.Width = width;
             t.MaxLength = maxLength;
             t.BorderStyle = BorderStyle.FixedSingle;

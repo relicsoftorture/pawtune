@@ -220,6 +220,7 @@ namespace PawTune.App
                 }
             }
             if (ctx.Demo) { BenchSelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
+            InputsSelfTest(bad);
             DeviceChangeSelfTest(ctx, bad);
             CloseSelfTest(ctx, form, bad);
             if (!form.IsDisposed) form.Close();
@@ -279,6 +280,19 @@ namespace PawTune.App
                 dp.ArrangeAll();
                 CheckBounds(dp, "Diagnostics(results)@" + size.Width + "x" + size.Height, bad, true);
             }
+        }
+
+        // Native boxes take their colours and size from Windows unless told otherwise. On a real INCA run the A/B
+        // inputs looked faint or empty, so ours state ink on white and a width that holds a two-digit number.
+        static void InputsSelfTest(List<string> bad)
+        {
+            NumericUpDown n = Ui.Number(1, 5, 2, Theme.S(60));
+            ComboBox c = Ui.Combo(Theme.S(110), "1000 Hz", "8000 Hz");
+            TextBox t = Ui.Edit(Theme.S(120), 20);
+            if (n.ForeColor != Theme.Ink || n.BackColor != Color.White) bad.Add("inputs: the number box does not state its own colours");
+            if (c.ForeColor != Theme.Ink || c.BackColor != Color.White) bad.Add("inputs: the combo box does not state its own colours");
+            if (t.ForeColor != Theme.Ink || t.BackColor != Color.White) bad.Add("inputs: the text box does not state its own colours");
+            if (n.Width < Theme.S(72)) bad.Add("inputs: the number box is too narrow (" + n.Width + " px)");
         }
 
         // Demo only, after BenchSelfTest has passed the angle-snapping self-test: the Safety checklist must say so.
