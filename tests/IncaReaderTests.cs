@@ -12,6 +12,7 @@ static class IncaReaderTests
     {
         ReplayChannel_RepliesFromFixture();
         ReplayChannel_UnknownKey_RepliesUnsupported();
+        ReplayChannel_CrlfFixture_ParsesLikeLf();
         ReadAll_ReceiverFixture_DecodesEveryField();
         ReadAll_WiredFixture_UnsupportedFieldsRecordedNotThrown();
         ReadAll_OnlyReadOpcodesSent();
@@ -206,12 +207,26 @@ static class IncaReaderTests
         if (d.Count == 1) T.Eq("Battery: 00 64 -> 00 5a (100% -> 90%)", d[0], "diff battery text");
     }
 
+    // Runs on LF and CRLF text: Windows checkouts may convert the fixtures to CRLF.
     static void Compare_UnreadField_IsReported()
     {
-        string text = Fixture(ReceiverFixture);
-        IncaSnapshot a = Read(text, false), b = Read(text.Replace("02 01 89 = 01 00\n", ""), false);
-        List<string> d = SnapshotDiff.Compare(a, b, false);
-        T.Eq(1, d.Count, "diff unread one line");
-        if (d.Count == 1) T.Ok(d[0].StartsWith("MotionSync: 01 00 -> (unread)"), "diff unread text: " + d[0]);
+        string lf = Fixture(ReceiverFixture).Replace("\r\n", "\n");
+        foreach (string text in new string[] { lf, lf.Replace("\n", "\r\n") })
+        {
+            string eol = text.Contains("\r\n") ? " (crlf)" : " (lf)";
+            IncaSnapshot a = Read(text, false), b = Read(text.Replace("02 01 89 = 01 00", ""), false); // leaves an empty line, which the replay skips
+            List<string> d = SnapshotDiff.Compare(a, b, false);
+            T.Eq(1, d.Count, "diff unread one line" + eol);
+            if (d.Count == 1) T.Ok(d[0].StartsWith("MotionSync: 01 00 -> (unread)"), "diff unread text" + eol + ": " + d[0]);
+        }
+    }
+
+    static void ReplayChannel_CrlfFixture_ParsesLikeLf()
+    {
+        string lf = Fixture(ReceiverFixture).Replace("\r\n", "\n");
+        IncaSnapshot a = Read(lf, false), b = Read(lf.Replace("\n", "\r\n"), false);
+        T.Eq(a.Fields.Count, b.Fields.Count, "crlf: same field count");
+        T.Eq(0, SnapshotDiff.Compare(a, b, true).Count, "crlf: same snapshot as lf");
+        T.Eq(DeviceRole.Receiver8K, ReplayChannel.FromText(lf.Replace("\n", "\r\n")).Role, "crlf: role parsed");
     }
 }
