@@ -1,9 +1,10 @@
 // The complete list of write commands PawTune may ever send (M2). Every write goes to the mouse
 // (target 0x02); nothing is ever written to the receiver (target 0x00). Each opcode is the read opcode with
 // bit 7 cleared (INFERRED pattern, holds for every pair in docs/research/notes/lamzu-protocol-openmouse.md §2).
-// The encodings are CONFIRMED on sister CompX devices (Vancer Akitsu 8K, LunaFury) and REPORTED/INFERRED
-// for the INCA: no INCA write has been captured yet, so every setting stays Experimental until the user's
-// own unit reads it back. Page 0 command 0x00 (bootloader) and 0x0A (RF-ID rewrite) are deliberately absent.
+// The encodings are CONFIRMED on sister CompX devices (Vancer Akitsu 8K, LunaFury). On an INCA (wired, firmware
+// 0.0.0.19) AngleSnapping 01/04, PollingRate 01/00 and MotionSync 01/09 are CONFIRMED too: written, read back and
+// restored (docs/research/notes/inca-first-run-wired-fw19.md). The rest are still REPORTED/INFERRED for the INCA, and
+// every setting stays Experimental until the user's own unit reads it back. Page 0 command 0x00 (bootloader) and 0x0A (RF-ID rewrite) are deliberately absent.
 using System.Collections.ObjectModel;
 
 namespace PawTune.Core

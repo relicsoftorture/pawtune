@@ -2,6 +2,8 @@
 
 Do the steps in order. Stop at the first failure and send the evidence listed at the end; don't try to work around it. Nothing here needs hardware tools. I'd allow roughly 40 minutes (my estimate).
 
+The first run covered the cable connection, the unlock, angle snapping, polling rate and Motion Sync. If you keep your data folder, `verified.json` carries those badges over, so concentrate on what has not been run: sleep, debounce, lift-off, DPI, Ripple, Hyper, Competitive, one real change with **Restore stock**, the receiver and the other benchmarks.
+
 **Before you start**
 
 - Close LAMZU Aurora and any game. Charge the mouse.
@@ -55,7 +57,7 @@ Each test opens a small window: click it once, keep it in front and follow its i
 
 1. **Diagnostics**: **Run health check** (5 seconds, keep moving the mouse). Note the result and any hints.
 2. **Benchmark**: **Stationary noise** (hands off the mouse), **CPI check** (you'll move a measured distance, so have a ruler), **Flick tail**, **Click and chatter**.
-3. **Polling A/B**: compare 1000 Hz with 8000 Hz, 3 pairs of 10 seconds. It restores your setting afterwards. Read the verdict as "evenness of delivery", not as latency.
+3. **Polling A/B**: compare 1000 Hz with 8000 Hz, 3 pairs of 10 seconds. It restores your setting afterwards. Keep moving the mouse in circles for the whole run: pauses over 100 ms are left out of the figures, and a run that is mostly still is repeated once. Read the verdict as "evenness of delivery", not as latency.
 4. Screenshot each result and the **Saved runs** table.
 
 ## 7. Send back

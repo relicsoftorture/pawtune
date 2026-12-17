@@ -2,7 +2,7 @@
 
 `PawTune.exe` changes the settings the stock LAMZU firmware already stores, checks each change by reading it back, and measures what software can measure. It does not replace the firmware or install a driver.
 
-**State: built, not yet run on a real INCA.** Every setting is labelled **Experimental** until your own INCA verifies it. Test it with [`app-testing.md`](app-testing.md).
+**State: first run done on a wired INCA (firmware 0.0.0.19) for three settings.** Angle snapping, polling rate and Motion Sync were changed, read back and restored ([first run](research/notes/inca-first-run-wired-fw19.md)). Sleep timeout, debounce, lift-off, DPI, Ripple, Hyper mode, Competitive mode, the receiver connection, Restore stock and most benchmarks have not been run on a real INCA. Every setting is labelled **Experimental** until your own INCA verifies it. Test it with [`app-testing.md`](app-testing.md).
 
 ## Get it and run it
 
@@ -69,4 +69,5 @@ The Safety page's **Open data folder** opens them.
 - The meanings of Hyper mode and Competitive mode are not documented; change one at a time.
 - The Tune page edits DPI stage values only, in steps of 50 with X equal to Y. Applying a profile or Restore stock can change the number of stages if the profile or the stock snapshot has a different count.
 - Closing the window while a test is running makes it finish (an A/B test puts your setting back) and then closes; a second close asks before it forces it.
-- Windows-only code (device access, Raw Input capture, tray, dialogs) is compiled by CI and exercised by a self-test there, but has not been run against a real INCA.
+- **Polling A/B leaves out pauses.** A gap of more than 100 ms between reports counts as you stopping the mouse, not as a stall, and is left out of the rate, stall, max-interval and missed-slot figures; the raw figures stay in the saved file. The 100 ms limit is INFERRED, and a real USB hiccup that long would be left out too. A run that loses focus, comes back invalid or has the mouse moving for under half of its window is repeated once (at most one repeat per pair; the table marks it "2nd try" and lists every attempt). Keep moving the mouse in circles for the whole run.
+- Device access, Raw Input capture in the benchmark window and the angle-snapping, polling-rate and Motion Sync writes have run on a real INCA over the cable. The tray, file dialogs and everything on the receiver connection are compiled by CI and exercised by a self-test there, but have not been run against a real INCA.

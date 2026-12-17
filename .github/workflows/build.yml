@@ -25,19 +25,6 @@ jobs:
           # PawTune.exe is a GUI program: PowerShell does not wait for one unless told to.
           $p = Start-Process -FilePath .\out\PawTune.exe -ArgumentList '--demo','--unlock','--render-dir','out\render-win' -Wait -PassThru
           Write-Host "render exit code: $($p.ExitCode); files: $((Get-ChildItem out\render-win -ErrorAction SilentlyContinue | Measure-Object).Count)"
-      - name: TEMPORARY - print two Benchmark renders into the log (artifact host is not reachable from the review session)
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          foreach ($n in 'Benchmark-1','Safety-2','Safety-1','Tune-1') {
-            $f = "out\render-win\$n.png"
-            if (Test-Path $f) {
-              $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f))
-              Write-Host "B64BEGIN $n"
-              for ($i = 0; $i -lt $b.Length; $i += 3000) { Write-Host ("B64 " + $b.Substring($i, [Math]::Min(3000, $b.Length - $i))) }
-              Write-Host "B64END $n"
-            } else { Write-Host "B64MISSING $n" }
-          }
       - uses: actions/upload-artifact@v4
         with:
           name: PawTune-Renders
