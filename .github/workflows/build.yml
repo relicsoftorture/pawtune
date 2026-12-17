@@ -21,7 +21,10 @@ jobs:
       - name: Draw every page the way Windows draws it (demo data; a look at the native controls, not a test)
         shell: pwsh
         continue-on-error: true
-        run: .\out\PawTune.exe --demo --unlock --render-dir out\render-win
+        run: |
+          # PawTune.exe is a GUI program: PowerShell does not wait for one unless told to.
+          $p = Start-Process -FilePath .\out\PawTune.exe -ArgumentList '--demo','--unlock','--render-dir','out\render-win' -Wait -PassThru
+          Write-Host "render exit code: $($p.ExitCode); files: $((Get-ChildItem out\render-win -ErrorAction SilentlyContinue | Measure-Object).Count)"
       - name: TEMPORARY - print two Benchmark renders into the log (artifact host is not reachable from the review session)
         shell: pwsh
         continue-on-error: true
