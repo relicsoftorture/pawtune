@@ -18,6 +18,12 @@ static class IncaReaderTests
         ReadAll_OnlyReadOpcodesSent();
         ReadAll_MouseSilent_SkipsRemainingMouseReads();
         ReadAll_Extended_RecordsUnsupportedExtReads();
+        ReadAll_FirstPollReturnsPreviousReply_DoesNotCrossTargets();
+        ReadAll_NoTwoConsecutiveRequestsShareCommand();
+        ReadAll_BusyStatus_DoesNotMarkMouseSilent();
+        ReadAll_ImplausibleFirmwareReplies_AreFlagged();
+        Changed_IgnoresUnreadAndUnverifiedListsThem();
+        Unverified_MouseSilentBothTimes_ListsEveryMouseField();
         ToJson_IsDeterministicAndOrdered();
         Json_EscapesAndJoins();
         Compare_IdenticalSnapshots_Empty();
@@ -228,5 +234,104 @@ static class IncaReaderTests
         T.Eq(a.Fields.Count, b.Fields.Count, "crlf: same field count");
         T.Eq(0, SnapshotDiff.Compare(a, b, true).Count, "crlf: same snapshot as lf");
         T.Eq(DeviceRole.Receiver8K, ReplayChannel.FromText(lf.Replace("\n", "\r\n")).Role, "crlf: role parsed");
+    }
+
+    // Answers the first poll after every request with the previous A1 reply (stale buffer), then the real one.
+    sealed class StaleFirstPollChannel : IFeatureChannel
+    {
+        readonly ReplayChannel inner;
+        byte[] previousOk;
+        bool firstPoll;
+        public StaleFirstPollChannel(ReplayChannel inner) { this.inner = inner; }
+        public bool SetFeature(byte[] b) { firstPoll = true; return inner.SetFeature(b); }
+        public bool GetFeature(byte[] b)
+        {
+            if (firstPoll && previousOk != null) { firstPoll = false; Array.Copy(previousOk, b, b.Length); return true; }
+            firstPoll = false;
+            bool ok = inner.GetFeature(b);
+            if (b[1] == Compx.StatusOk) previousOk = (byte[])b.Clone();
+            return ok;
+        }
+    }
+
+    static void ReadAll_FirstPollReturnsPreviousReply_DoesNotCrossTargets()
+    {
+        string text = Fixture(ReceiverFixture);
+        IncaSnapshot s = IncaReader.ReadAll(Client(new StaleFirstPollChannel(ReplayChannel.FromText(text)), true), DeviceRole.Receiver8K, true);
+        T.Eq("0.0.0.18 (PID 0x0009)", V(s, Setting.MouseFirmware), "stale: mouse fw not taken from receiver reply");
+        T.Eq("0.0.0.18 (37B0:0010)", V(s, Setting.ReceiverFirmware), "stale: receiver fw");
+        T.Eq(Setting.ReceiverFirmware, s.Fields[0].Setting, "stale: receiver fw still listed first");
+        T.Eq(null, s.Get(Setting.MouseFirmware).Error, "stale: mouse fw clean");
+    }
+
+    static void ReadAll_NoTwoConsecutiveRequestsShareCommand()
+    {
+        ReplayChannel replay = ReplayChannel.FromText(Fixture(ReceiverFixture));
+        CompxClient c = Client(replay, true);
+        IncaReader.ReadAll(c, DeviceRole.Receiver8K, true);
+        IncaReader.ReadAll(c, DeviceRole.Receiver8K, true);
+        for (int i = 1; i < replay.Sent.Count; i++)
+            T.Ok(replay.Sent[i].Substring(3, 5) != replay.Sent[i - 1].Substring(3, 5),
+                "order: '" + replay.Sent[i - 1] + "' then '" + replay.Sent[i] + "' share page+command");
+    }
+
+    // Answers A3 (busy / unknown command) for one page+command, A1 replay otherwise.
+    sealed class BusyForChannel : IFeatureChannel
+    {
+        readonly ReplayChannel inner;
+        readonly byte page, command;
+        byte[] last;
+        public BusyForChannel(ReplayChannel inner, byte page, byte command) { this.inner = inner; this.page = page; this.command = command; }
+        public bool SetFeature(byte[] b) { last = (byte[])b.Clone(); return inner.SetFeature(b); }
+        public bool GetFeature(byte[] b)
+        {
+            bool ok = inner.GetFeature(b);
+            if (last != null && last[5] == page && last[6] == command) b[1] = Compx.StatusBusy;
+            return ok;
+        }
+    }
+
+    static void ReadAll_BusyStatus_DoesNotMarkMouseSilent()
+    {
+        BusyForChannel ch = new BusyForChannel(ReplayChannel.FromText(Fixture(ReceiverFixture)), 0x01, 0x8d);
+        IncaSnapshot s = IncaReader.ReadAll(Client(ch, false), DeviceRole.Receiver8K, false);
+        T.Ok(E(s, Setting.SeparateAxes).Contains("A3"), "busy: error names A3: " + E(s, Setting.SeparateAxes));
+        T.Ok(!E(s, Setting.SeparateAxes).Contains("not answering"), "busy: not called silent");
+        T.Eq("off", V(s, Setting.CompetitiveMode), "busy: later reads still happen");
+    }
+
+    static void ReadAll_ImplausibleFirmwareReplies_AreFlagged()
+    {
+        string text = Fixture(ReceiverFixture)
+            .Replace("00 00 81 = 00 00 00 12 00 37 b0 00 10 00 00 00 00 00 00 00", "00 00 81 = 00 00 00 12 00 09")
+            .Replace("02 00 81 = 00 00 00 12 00 09", "02 00 81 = 00 00 00 12 00 37 b0 00 10 00 00 00 00 00 00 00");
+        IncaSnapshot s = Read(text, false);
+        T.Ok(E(s, Setting.ReceiverFirmware).Contains("stale"), "plausible: receiver fw in mouse format flagged: " + E(s, Setting.ReceiverFirmware));
+        T.Ok(E(s, Setting.MouseFirmware).Contains("stale"), "plausible: mouse fw in receiver format flagged: " + E(s, Setting.MouseFirmware));
+        T.Ok(s.Get(Setting.MouseFirmware).RawHex != null, "plausible: raw hex kept");
+    }
+
+    static void Changed_IgnoresUnreadAndUnverifiedListsThem()
+    {
+        string text = Fixture(ReceiverFixture);
+        IncaSnapshot a = Read(text, false), b = Read(text.Replace("02 01 89 = 01 00", ""), false);
+        T.Eq(0, SnapshotDiff.Changed(a, b, false).Count, "changed: one-sided unread is not a change");
+        List<Setting> u = SnapshotDiff.Unverified(a, b, false);
+        T.Eq(1, u.Count, "unverified: one field");
+        if (u.Count == 1) T.Eq(Setting.MotionSync, u[0], "unverified: motion sync");
+        IncaSnapshot c = Read(text.Replace("02 01 89 = 01 00", "02 01 89 = 01 01"), false);
+        List<string> d = SnapshotDiff.Changed(a, c, false);
+        T.Eq(1, d.Count, "changed: one line");
+        if (d.Count == 1) T.Eq("MotionSync: 01 00 -> 01 01 (off -> on)", d[0], "changed: line text");
+        T.Eq(0, SnapshotDiff.Unverified(a, c, false).Count, "unverified: none when all read");
+    }
+
+    static void Unverified_MouseSilentBothTimes_ListsEveryMouseField()
+    {
+        IncaSnapshot a = IncaReader.ReadAll(Client(new SilentMouseChannel(), false), DeviceRole.Receiver8K, false);
+        IncaSnapshot b = IncaReader.ReadAll(Client(new SilentMouseChannel(), false), DeviceRole.Receiver8K, false);
+        T.Eq(0, SnapshotDiff.Changed(a, b, false).Count, "silent twice: nothing changed");
+        T.Eq(14, SnapshotDiff.Unverified(a, b, false).Count, "silent twice: 14 fields unverified (battery excluded)");
+        T.Eq(15, SnapshotDiff.Unverified(a, b, true).Count, "silent twice: 15 with battery");
     }
 }

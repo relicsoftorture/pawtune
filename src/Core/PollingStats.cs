@@ -27,6 +27,7 @@ namespace PawTune.Core
         public double Share1x, Share2x, Share3xPlus;
         public long MissedSlots;
         public int Stalls;
+        public double StallThresholdUs;
         public bool Valid;
         public string InvalidReason;
 
@@ -37,27 +38,32 @@ namespace PawTune.Core
             s.Reports = Math.Max(0, count);
             if (count < 2) return s.Invalidate("no reports: move the mouse during capture");
             if (c.TicksPerSecond <= 0) return s.Invalidate("no timer frequency");
-            if (nominalHz <= 0) return s.Invalidate("unknown polling rate: cannot classify intervals");
-
             s.Seconds = (c.Ticks[count - 1] - c.Ticks[0]) / (double)c.TicksPerSecond;
             if (s.Seconds <= 0) return s.Invalidate("capture has zero duration");
             s.ReportsPerSecond = (count - 1) / s.Seconds;
-            s.NominalUs = 1e6 / nominalHz;
 
             int n = count - 1;
             double[] us = new double[n];
-            int k1 = 0, k2 = 0, k3 = 0;
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < n; i++) us[i] = (c.Ticks[i + 1] - c.Ticks[i]) * 1e6 / c.TicksPerSecond;
+
+            // A stall is an interval over 1 ms and over two report slots, so on-time 1 kHz / 500 Hz
+            // intervals with normal jitter are not counted.
+            s.StallThresholdUs = nominalHz > 0 ? Math.Max(StallUs, 2e6 / nominalHz) : StallUs;
+            if (nominalHz > 0)
             {
-                us[i] = (c.Ticks[i + 1] - c.Ticks[i]) * 1e6 / c.TicksPerSecond;
-                long k = Math.Max(1L, (long)Math.Round(us[i] / s.NominalUs, MidpointRounding.AwayFromZero));
-                if (k == 1) k1++; else if (k == 2) k2++; else k3++;
-                s.MissedSlots += k - 1;
-                if (us[i] > StallUs) s.Stalls++;
+                s.NominalUs = 1e6 / nominalHz;
+                int k1 = 0, k2 = 0, k3 = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    long k = Math.Max(1L, (long)Math.Round(us[i] / s.NominalUs, MidpointRounding.AwayFromZero));
+                    if (k == 1) k1++; else if (k == 2) k2++; else k3++;
+                    s.MissedSlots += k - 1;
+                }
+                s.Share1x = k1 / (double)n;
+                s.Share2x = k2 / (double)n;
+                s.Share3xPlus = k3 / (double)n;
             }
-            s.Share1x = k1 / (double)n;
-            s.Share2x = k2 / (double)n;
-            s.Share3xPlus = k3 / (double)n;
+            for (int i = 0; i < n; i++) if (us[i] > s.StallThresholdUs) s.Stalls++;
 
             Array.Sort(us);
             s.P50Us = Rank(us, 0.50);
@@ -66,6 +72,7 @@ namespace PawTune.Core
             s.P999Us = Rank(us, 0.999);
             s.MaxUs = us[n - 1];
 
+            if (nominalHz <= 0) return s.Invalidate("unknown polling rate: intervals not classified");
             if (c.FocusLost) return s.Invalidate("window lost focus; Windows throttles background input");
             s.Valid = true;
             return s;
@@ -96,6 +103,7 @@ namespace PawTune.Core
                 "share1x", Num(Share1x), "share2x", Num(Share2x), "share3xPlus", Num(Share3xPlus),
                 "missedSlots", MissedSlots.ToString(CultureInfo.InvariantCulture),
                 "stalls", Stalls.ToString(CultureInfo.InvariantCulture),
+                "stallThresholdUs", Num(StallThresholdUs),
                 "valid", Valid ? "true" : "false",
                 "invalidReason", Json.Str(InvalidReason));
         }

@@ -40,6 +40,8 @@ static class CompxClientTests
         Request_SetFeatureFails_ThrowsTransport();
         Request_GetFeatureFails_ThrowsTransport();
         Request_CountsAndLogsSentRequests();
+        Request_BusyEveryPoll_ReportsA3();
+        SentLog_RecordsOutcome();
     }
 
     static readonly CompxRequest Polling = IncaCommands.Get(Setting.PollingRate).ToRequest(1);
@@ -155,6 +157,35 @@ static class CompxClientTests
         c.Request(Polling);
         T.Eq(1, c.RequestsSent, "client: requests counted");
         T.Ok(c.SentLog.Count == 1 && c.SentLog[0].StartsWith("t02 p01 c80"), "client: sent log line");
-        T.Ok(c.SentLog[0].EndsWith("args 01"), "client: sent log has args");
+        T.Ok(c.SentLog[0].StartsWith("t02 p01 c80 len 02 args 01 -> "), "client: sent log has args");
+    }
+
+    static void Request_BusyEveryPoll_ReportsA3()
+    {
+        FakeChannel ch = new FakeChannel();
+        ch.Repeat = Status(0xA3);
+        CompxClient c = new CompxClient(ch, CommandPolicy.ReadOnly(false), delegate(int ms) { });
+        try { c.Request(IncaCommands.Get(Setting.PollingRate).ToRequest(1)); T.Ok(false, "busy: should throw"); }
+        catch (CompxException e)
+        {
+            T.Eq(CompxErrorKind.NoAnswer, e.Kind, "busy: kind");
+            T.Eq(ReplyKind.Busy, e.LastStatus, "busy: last status");
+            T.Ok(e.Message.Contains("A3"), "busy: message names A3: " + e.Message);
+        }
+    }
+
+    static void SentLog_RecordsOutcome()
+    {
+        FakeChannel ch = new FakeChannel();
+        ch.Replies.Enqueue(Status(0xA0));
+        ch.Replies.Enqueue(OkPolling());
+        CompxClient c = new CompxClient(ch, CommandPolicy.ReadOnly(false), delegate(int ms) { });
+        c.Request(IncaCommands.Get(Setting.PollingRate).ToRequest(1));
+        string line = c.SentLog[0];
+        T.Ok(line.StartsWith("t02 p01 c80 len 02 args 01"), "log: request part kept: " + line);
+        T.Ok(line.Contains("-> ok after 2 polls") && line.Contains("A0 A1") && line.Contains("reply t02"), "log: outcome recorded: " + line);
+        ch.Repeat = CompxTests.Reply(0xA2, 0x02, 0x01, 0x80, 0);
+        try { c.Request(IncaCommands.Get(Setting.PollingRate).ToRequest(1)); } catch (CompxException) { }
+        T.Ok(c.SentLog[1].Contains("-> unsupported"), "log: failure recorded: " + c.SentLog[1]);
     }
 }

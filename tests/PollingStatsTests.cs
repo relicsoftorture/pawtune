@@ -19,6 +19,8 @@ static class PollingStatsTests
         Compute_UnknownNominal_IsInvalid();
         Compute_CountBeyondTicks_IsClamped();
         ToJson_UsesInvariantNumbers();
+        Compute_UnknownNominal_StillReportsRate();
+        Compute_1kJitter_IsNotAStall();
     }
 
     // Builds a capture from tick intervals (first tick at 0).
@@ -156,5 +158,23 @@ static class PollingStatsTests
         {
             System.Threading.Thread.CurrentThread.CurrentCulture = saved;
         }
+    }
+
+    static void Compute_UnknownNominal_StillReportsRate()
+    {
+        PollingStats s = PollingStats.Compute(Capture(Repeat(1250, 100)), 0);
+        T.Ok(Math.Abs(s.ReportsPerSecond - 8000) <= 0.5, "nominal 0: reports/s still computed " + s.ReportsPerSecond);
+        T.Eq(125.0, s.P50Us, "nominal 0: p50 still computed");
+        T.Ok(!s.Valid, "nominal 0: still invalid");
+    }
+
+    static void Compute_1kJitter_IsNotAStall()
+    {
+        List<long> iv = new List<long>();
+        for (int i = 0; i < 1000; i++) iv.Add(i % 2 == 0 ? 9900 : 10100);
+        PollingStats s = PollingStats.Compute(Capture(iv), 1000);
+        T.Eq(0, s.Stalls, "1k jitter: no stalls");
+        PollingStats g = PollingStats.Compute(Capture(Repeat(10000, 10)), 500);
+        T.Eq(0, g.Stalls, "500 Hz on time: no stalls");
     }
 }

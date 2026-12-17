@@ -16,7 +16,9 @@ namespace PawTune.Core
     public sealed class CompxException : Exception
     {
         public readonly CompxErrorKind Kind;
-        public CompxException(CompxErrorKind kind, string message) : base(message) { Kind = kind; }
+        public readonly ReplyKind LastStatus; // last reply status seen while polling (Pending if none)
+        public CompxException(CompxErrorKind kind, string message) : this(kind, message, ReplyKind.Pending) { }
+        public CompxException(CompxErrorKind kind, string message, ReplyKind lastStatus) : base(message) { Kind = kind; LastStatus = lastStatus; }
     }
 
     public sealed class CompxClient
@@ -44,35 +46,63 @@ namespace PawTune.Core
         public int RequestsSent { get { return requestsSent; } }
         public List<string> SentLog { get { return sentLog; } }
 
+        // Sends one allow-listed request and polls for its reply. Each SentLog line records the request
+        // and, when it finishes, the outcome: statuses seen, poll count, elapsed time and the reply's
+        // target byte (whether the INCA echoes the target is not yet known; this records it).
         public byte[] Request(CompxRequest r)
         {
             string reason;
             if (!policy.Allows(r, out reason)) throw new CompxException(CompxErrorKind.Rejected, "Refused to send: " + reason + ".");
 
             requestsSent++;
+            int logIndex = sentLog.Count;
             sentLog.Add(r.Describe() + " len " + r.Length.ToString("x2") + (r.Args.Length > 0 ? " args " + Compx.Hex(r.Args) : ""));
-            if (!channel.SetFeature(Compx.Encode(r)))
-                throw new CompxException(CompxErrorKind.Transport, r.Describe() + ": the device did not accept the request (HidD_SetFeature failed).");
-
-            byte[] buffer = new byte[Compx.BufferLength];
-            ReplyKind last = ReplyKind.Pending;
-            for (int poll = 0; poll < MaxPolls; poll++)
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            List<string> statuses = new List<string>();
+            string outcome = "transport error";
+            try
             {
-                Array.Clear(buffer, 0, buffer.Length);
-                if (!channel.GetFeature(buffer))
-                    throw new CompxException(CompxErrorKind.Transport, r.Describe() + ": reading the reply failed (HidD_GetFeature failed).");
-                CompxReply reply = Compx.Parse(buffer);
-                last = reply.Kind;
-                if (Compx.Answers(reply, r)) return reply.Payload;
-                if (reply.Kind == ReplyKind.Unsupported)
-                    throw new CompxException(CompxErrorKind.Unsupported, r.Describe() + " is not supported by this firmware.");
-                if (reply.Kind == ReplyKind.Other)
-                    throw new CompxException(CompxErrorKind.BadStatus, r.Describe() + " returned unexpected status 0x" + reply.Status.ToString("x2") + ".");
-                // Ok for another command (stale reply), pending, busy or link down: poll again.
-                if (poll < MaxPolls - 1) sleepMs(poll < QuickPolls ? QuickDelayMs : WakeDelayMs);
+                if (!channel.SetFeature(Compx.Encode(r)))
+                    throw new CompxException(CompxErrorKind.Transport, r.Describe() + ": the device did not accept the request (HidD_SetFeature failed).");
+
+                byte[] buffer = new byte[Compx.BufferLength];
+                ReplyKind last = ReplyKind.Pending;
+                for (int poll = 0; poll < MaxPolls; poll++)
+                {
+                    Array.Clear(buffer, 0, buffer.Length);
+                    if (!channel.GetFeature(buffer))
+                        throw new CompxException(CompxErrorKind.Transport, r.Describe() + ": reading the reply failed (HidD_GetFeature failed).", last);
+                    CompxReply reply = Compx.Parse(buffer);
+                    last = reply.Kind;
+                    statuses.Add(reply.Status.ToString("X2"));
+                    if (Compx.Answers(reply, r))
+                    {
+                        outcome = "ok after " + (poll + 1) + " poll" + (poll == 0 ? "" : "s") + ", reply t" + reply.Target.ToString("x2");
+                        return reply.Payload;
+                    }
+                    if (reply.Kind == ReplyKind.Unsupported)
+                    {
+                        outcome = "unsupported";
+                        throw new CompxException(CompxErrorKind.Unsupported, r.Describe() + " is not supported by this firmware.", last);
+                    }
+                    if (reply.Kind == ReplyKind.Other)
+                    {
+                        outcome = "bad status";
+                        throw new CompxException(CompxErrorKind.BadStatus, r.Describe() + " returned unexpected status 0x" + reply.Status.ToString("x2") + ".", last);
+                    }
+                    if (poll < MaxPolls - 1) sleepMs(poll < QuickPolls ? QuickDelayMs : WakeDelayMs);
+                }
+                outcome = "no answer";
+                string why;
+                if (last == ReplyKind.LinkDown) why = " (receiver reports link down: the mouse is asleep, off or out of range).";
+                else if (last == ReplyKind.Busy) why = " (status A3 on every poll: busy, or a command this firmware does not know).";
+                else why = " (the mouse may be asleep or out of range).";
+                throw new CompxException(CompxErrorKind.NoAnswer, r.Describe() + " got no answer" + why, last);
             }
-            throw new CompxException(CompxErrorKind.NoAnswer, r.Describe() + " got no answer"
-                + (last == ReplyKind.LinkDown ? " (receiver reports link down: the mouse is asleep, off or out of range)." : " (the mouse may be asleep or out of range)."));
+            finally
+            {
+                sentLog[logIndex] += " -> " + outcome + " [" + string.Join(" ", statuses.ToArray()) + "] " + clock.ElapsedMilliseconds + " ms";
+            }
         }
     }
 }

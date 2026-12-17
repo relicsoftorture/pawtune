@@ -66,6 +66,7 @@ static class TestMain
         IncaDecodeTests.Run();
         IncaReaderTests.Run();
         PollingStatsTests.Run();
+        StockStoreTests.Run();
         ProbePlanTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;

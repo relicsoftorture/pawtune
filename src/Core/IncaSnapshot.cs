@@ -45,10 +45,7 @@ namespace PawTune.Core
         {
             List<string> lines = new List<string>();
             if (a.Role != b.Role) lines.Add("Role: " + a.Role + " -> " + b.Role);
-            List<Setting> order = new List<Setting>();
-            foreach (FieldReading f in a.Fields) if (!order.Contains(f.Setting)) order.Add(f.Setting);
-            foreach (FieldReading f in b.Fields) if (!order.Contains(f.Setting)) order.Add(f.Setting);
-            foreach (Setting s in order)
+            foreach (Setting s in Order(a, b))
             {
                 if (s == Setting.Battery && !includeBattery) continue;
                 FieldReading fa = a.Get(s), fb = b.Get(s);
@@ -57,6 +54,41 @@ namespace PawTune.Core
                 lines.Add(s + ": " + ra + " -> " + rb + " (" + Shown(fa) + " -> " + Shown(fb) + ")");
             }
             return lines;
+        }
+
+        // Settings read on both sides whose raw bytes differ: a real change.
+        public static List<string> Changed(IncaSnapshot a, IncaSnapshot b, bool includeBattery)
+        {
+            List<string> lines = new List<string>();
+            foreach (Setting s in Order(a, b))
+            {
+                if (s == Setting.Battery && !includeBattery) continue;
+                FieldReading fa = a.Get(s), fb = b.Get(s);
+                if (fa == null || fb == null || fa.RawHex == null || fb.RawHex == null || fa.RawHex == fb.RawHex) continue;
+                lines.Add(s + ": " + fa.RawHex + " -> " + fb.RawHex + " (" + Shown(fa) + " -> " + Shown(fb) + ")");
+            }
+            return lines;
+        }
+
+        // Settings that could not be read on either side: "unchanged" cannot be claimed for them.
+        public static List<Setting> Unverified(IncaSnapshot a, IncaSnapshot b, bool includeBattery)
+        {
+            List<Setting> list = new List<Setting>();
+            foreach (Setting s in Order(a, b))
+            {
+                if (s == Setting.Battery && !includeBattery) continue;
+                FieldReading fa = a.Get(s), fb = b.Get(s);
+                if (fa == null || fb == null || fa.RawHex == null || fb.RawHex == null) list.Add(s);
+            }
+            return list;
+        }
+
+        static List<Setting> Order(IncaSnapshot a, IncaSnapshot b)
+        {
+            List<Setting> order = new List<Setting>();
+            foreach (FieldReading f in a.Fields) if (!order.Contains(f.Setting)) order.Add(f.Setting);
+            foreach (FieldReading f in b.Fields) if (!order.Contains(f.Setting)) order.Add(f.Setting);
+            return order;
         }
 
         static string Raw(FieldReading f)

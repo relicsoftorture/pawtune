@@ -13,6 +13,10 @@ static class ProbePlanTests
         Select_BootloaderOnly_ReportsProblemAndNoConfig();
         Select_IgnoresOtherVendors();
         Select_UnknownLamzuPid_ReportedNotProbed();
+        RoleOfDevicePath_RawInputName();
+        PreferredForMouse_SkipsReceiverWhoseMouseIsSilent();
+        PreferredForMouse_PrefersReceiverWhenBothAnswer();
+        InterfaceToJson_HasUsageAndLengths();
     }
 
     static HidInterfaceInfo Iface(int vid, int pid, string suffix, int page, int usage, int featLen)
@@ -140,5 +144,52 @@ static class ProbePlanTests
         T.Eq(DeviceRole.Unknown, t[0].Role, "unknown pid: role");
         T.Eq(null, t[0].Config, "unknown pid: not probed");
         T.Ok(t[0].Problem != null && t[0].Problem.Contains("sends nothing"), "unknown pid: problem text");
+    }
+
+    static void RoleOfDevicePath_RawInputName()
+    {
+        T.Eq(DeviceRole.Wired, ProbePlan.RoleOfDevicePath(@"\\?\HID#VID_37B0&PID_0009&MI_00#7&1b2c&0&0000#{378de44c-56ef-11d1-bc8c-00a0c91405dd}"), "rawinput: wired");
+        T.Eq(DeviceRole.Receiver8K, ProbePlan.RoleOfDevicePath(@"\\?\HID#VID_37B0&PID_0010&MI_00#8&aa&0&0000#{378de44c-56ef-11d1-bc8c-00a0c91405dd}"), "rawinput: receiver");
+        T.Eq(DeviceRole.Unknown, ProbePlan.RoleOfDevicePath(null), "rawinput: null");
+        T.Eq(DeviceRole.Unknown, ProbePlan.RoleOfDevicePath(@"\\?\HID#VID_046D&PID_C539#x"), "rawinput: other vendor");
+    }
+
+    static IncaSnapshot Snap(DeviceRole role, bool mouseRead)
+    {
+        IncaSnapshot s = new IncaSnapshot();
+        s.Role = role;
+        FieldReading f = new FieldReading();
+        f.Setting = Setting.MouseFirmware;
+        if (mouseRead) { f.RawHex = "00 00 00 13 00 09"; f.Value = "0.0.0.19 (PID 0x0009)"; }
+        else f.Error = "mouse not answering";
+        s.Fields.Add(f);
+        return s;
+    }
+
+    static void PreferredForMouse_SkipsReceiverWhoseMouseIsSilent()
+    {
+        List<IncaSnapshot> l = new List<IncaSnapshot>();
+        l.Add(Snap(DeviceRole.Wired, true));
+        l.Add(Snap(DeviceRole.Receiver8K, false));
+        T.Eq(DeviceRole.Wired, ProbePlan.PreferredForMouse(l).Role, "preferred: cable when receiver's mouse is silent");
+        List<IncaSnapshot> none = new List<IncaSnapshot>();
+        none.Add(Snap(DeviceRole.Wired, false));
+        none.Add(Snap(DeviceRole.Receiver8K, false));
+        T.Eq(DeviceRole.Receiver8K, ProbePlan.PreferredForMouse(none).Role, "preferred: receiver when nobody answers");
+        T.Eq(null, ProbePlan.PreferredForMouse(new List<IncaSnapshot>()), "preferred: empty");
+    }
+
+    static void PreferredForMouse_PrefersReceiverWhenBothAnswer()
+    {
+        List<IncaSnapshot> l = new List<IncaSnapshot>();
+        l.Add(Snap(DeviceRole.Wired, true));
+        l.Add(Snap(DeviceRole.Receiver8K, true));
+        T.Eq(DeviceRole.Receiver8K, ProbePlan.PreferredForMouse(l).Role, "preferred: receiver (wireless priority)");
+    }
+
+    static void InterfaceToJson_HasUsageAndLengths()
+    {
+        string j = Iface(0x37B0, 0x0010, "&mi_02", 0xFFFF, 0x0000, 65).ToJson();
+        T.Ok(j.Contains("\"usagePage\":\"0xffff\"") && j.Contains("\"featureReportLength\":65") && j.Contains("\"pid\":\"0x0010\""), "iface json: " + j);
     }
 }

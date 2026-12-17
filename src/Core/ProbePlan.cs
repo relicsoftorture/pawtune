@@ -50,6 +50,32 @@ namespace PawTune.Core
             return result;
         }
 
+        // Role of a device from its path, e.g. a Raw Input device name "\\?\HID#VID_37B0&PID_0009&MI_00#...".
+        public static DeviceRole RoleOfDevicePath(string path)
+        {
+            int vid, pid;
+            return HidInterfaceInfo.TryParseVidPid(path, out vid, out pid) ? IncaIds.RoleOf(vid, pid) : DeviceRole.Unknown;
+        }
+
+        // The connection that actually reaches the mouse: a receiver whose mouse answered, else any
+        // connection whose mouse answered, else a receiver, else the first. Wireless is the priority.
+        public static IncaSnapshot PreferredForMouse(IList<IncaSnapshot> snapshots)
+        {
+            IncaSnapshot anyAnswered = null, anyReceiver = null;
+            foreach (IncaSnapshot s in snapshots)
+            {
+                FieldReading fw = s.Get(Setting.MouseFirmware);
+                bool answered = fw != null && fw.RawHex != null;
+                bool receiver = IncaIds.IsReceiver(s.Role);
+                if (answered && receiver) return s;
+                if (answered && anyAnswered == null) anyAnswered = s;
+                if (receiver && anyReceiver == null) anyReceiver = s;
+            }
+            if (anyAnswered != null) return anyAnswered;
+            if (anyReceiver != null) return anyReceiver;
+            return snapshots.Count > 0 ? snapshots[0] : null;
+        }
+
         public static bool IsConfig(HidInterfaceInfo h)
         {
             return h.UsagePage == 0xFFFF && h.Usage == 0x0000 && h.FeatureReportLength == 65;

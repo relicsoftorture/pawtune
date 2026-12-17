@@ -15,6 +15,7 @@ static class IncaCommandsTests
         Policy_AllowsEveryCoreRead();
         Policy_ExtendedNeedsOptIn();
         Policy_ReadOnlyWith_AllowsOnlyConfirmedExtended();
+        Policy_AllowsEncoded_TransportGate();
         Policy_ProfileOutOfRange();
         Policy_RejectsWrongLengthOrArgs();
         DpiStagesRequest_HasMaxStagesArg();
@@ -115,6 +116,35 @@ static class IncaCommandsTests
         T.Ok(!p.Allows(new CompxRequest(2, 1, 0x00, 2, 1), out why), "with: writes still refused");
         T.Ok(!CommandPolicy.ReadOnlyWith(new Setting[0]).Allows(IncaCommands.Get(Setting.ExtSensorAngle).ToRequest(1), out why), "with: empty set allows no ext");
         T.Ok(!CommandPolicy.ReadOnlyWith(null).Allows(IncaCommands.Get(Setting.ExtWheelGuard).ToRequest(1), out why), "with: null set allows no ext");
+    }
+
+    static void Policy_AllowsEncoded_TransportGate()
+    {
+        string why;
+        CommandPolicy p = CommandPolicy.ReadOnly(false);
+        T.Ok(p.AllowsEncoded(Compx.Encode(IncaCommands.Get(Setting.DpiStages).ToRequest(3)), out why), "enc: dpi read allowed");
+        T.Ok(p.AllowsEncoded(Compx.Encode(IncaCommands.Get(Setting.ReceiverFirmware).ToRequest(1)), out why), "enc: receiver fw allowed");
+        T.Ok(!p.AllowsEncoded(Compx.Encode(new CompxRequest(2, 1, 0x00, 2, 1)), out why), "enc: write refused");
+        T.Ok(!p.AllowsEncoded(Compx.Encode(new CompxRequest(0, 0, 0x00, 1, 0xB0)), out why), "enc: bootloader entry refused");
+        T.Ok(!p.AllowsEncoded(Compx.Encode(new CompxRequest(2, 1, 0x95, 2, 1)), out why), "enc: unlisted read refused");
+        T.Ok(!p.AllowsEncoded(Compx.Encode(new CompxRequest(0, 1, 0x80, 2, 1)), out why), "enc: receiver target only for firmware");
+        T.Ok(!p.AllowsEncoded(Compx.Encode(new CompxRequest(2, 1, 0x80, 2, 9)), out why), "enc: profile out of range refused");
+        byte[] extra = Compx.Encode(IncaCommands.Get(Setting.PollingRate).ToRequest(1));
+        extra[20] = 0x55;
+        T.Ok(!p.AllowsEncoded(extra, out why), "enc: trailing bytes refused");
+        byte[] status = Compx.Encode(IncaCommands.Get(Setting.PollingRate).ToRequest(1));
+        status[1] = 0xA1;
+        T.Ok(!p.AllowsEncoded(status, out why), "enc: non-request status refused");
+        byte[] rid = Compx.Encode(IncaCommands.Get(Setting.PollingRate).ToRequest(1));
+        rid[0] = 1;
+        T.Ok(!p.AllowsEncoded(rid, out why), "enc: report id must be 0");
+        T.Ok(!p.AllowsEncoded(new byte[64], out why), "enc: wrong size refused");
+        T.Ok(!p.AllowsEncoded(null, out why), "enc: null refused");
+        T.Ok(!p.AllowsEncoded(Compx.Encode(IncaCommands.Get(Setting.ExtLightning).ToRequest(1)), out why), "enc: ext needs opt-in");
+        T.Ok(CommandPolicy.ReadOnlyWith(new Setting[] { Setting.ExtDebounceRight }).AllowsEncoded(
+            Compx.Encode(IncaCommands.Get(Setting.ExtDebounceRight).ToRequest(2)), out why), "enc: confirmed ext allowed");
+        T.Ok(!CommandPolicy.ReadOnlyWith(new Setting[] { Setting.ExtDebounceRight }).AllowsEncoded(
+            Compx.Encode(IncaCommands.Get(Setting.ExtDebounceLeft).ToRequest(2)), out why), "enc: other button not allowed");
     }
 
     static void Policy_ProfileOutOfRange()

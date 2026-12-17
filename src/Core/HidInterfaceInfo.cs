@@ -9,6 +9,15 @@ namespace PawTune.Core
         public string Path, Product;
         public int Vid, Pid, UsagePage, Usage, FeatureReportLength, InputReportLength;
 
+        public string ToJson()
+        {
+            return Json.Obj("path", Json.Str(Path), "product", Json.Str(Product),
+                "vid", Json.Str("0x" + Vid.ToString("x4")), "pid", Json.Str("0x" + Pid.ToString("x4")),
+                "usagePage", Json.Str("0x" + UsagePage.ToString("x4")), "usage", Json.Str("0x" + Usage.ToString("x4")),
+                "featureReportLength", FeatureReportLength.ToString(CultureInfo.InvariantCulture),
+                "inputReportLength", InputReportLength.ToString(CultureInfo.InvariantCulture));
+        }
+
         // "&mi_02" in the device path -> 2 (hex digits, case-insensitive); -1 when absent.
         public static int InterfaceNumber(string path) { return HexAfter(path, "&mi_"); }
 
