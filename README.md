@@ -9,7 +9,7 @@ PawTune works *with* LAMZU's stock firmware. It talks to the mouse over the same
 | Milestone | What | State |
 |---|---|---|
 | M0 | Repo, CI, research | done on branch `claude/m0-m1-probe` |
-| M1 | **PawTune Probe**: read-only detection, settings read-out, 8K polling baseline | in progress |
+| M1 | **PawTune Probe**: read-only detection, settings read-out, 8K polling baseline | built and tested against the published INCA capture; **not yet verified on a real INCA** |
 | M2 | Verified configuration (write + read-back + stock restore) | planned |
 | M3 | Benchmark suite | planned |
 | M4 | Full app UI | planned |
@@ -24,6 +24,10 @@ The roadmap, the feature feasibility matrix and every safety gate are in [`docs/
 - No kernel drivers, no input injection, no background input listeners, nothing that touches a game process.
 - Features are labelled **Verified on your INCA**, **Stored only** (written and read back, effect not measurable in software), **Experimental** or **Unsupported**.
 
+## Run the Probe
+
+Download the `PawTune-Probe` artifact from the latest CI run and follow [`docs/probe.md`](docs/probe.md). It is read-only.
+
 ## Build
 
 Windows (no SDK needed; uses the C# compiler that ships with Windows):
@@ -32,7 +36,7 @@ Windows (no SDK needed; uses the C# compiler that ships with Windows):
 pwsh ./build.ps1
 ```
 
-Linux/macOS (Mono, for the core tests):
+Linux/macOS (Mono: Core tests plus the probe in replay mode):
 
 ```bash
 bash build.sh

@@ -1,0 +1,37 @@
+name: Build (Windows csc C# 5 + Mono)
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, Core tests, replay probe (Windows built-in csc)
+        shell: pwsh
+        run: ./build.ps1
+      - name: Live probe runs without an INCA (expects exit 2 "no INCA found")
+        shell: pwsh
+        run: |
+          .\out\PawTune-Probe.exe --no-capture --out out\live
+          $code = $LASTEXITCODE
+          if ($code -ne 2) { Write-Host "expected exit 2, got $code"; exit 1 }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PawTune-Probe
+          path: |
+            out/PawTune-Probe.exe
+            docs/probe.md
+          if-no-files-found: error
+  mono:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Mono
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mono-mcs mono-runtime libmono-system-windows-forms4.0-cil libmono-system-management4.0-cil libmono-system-drawing4.0-cil
+      - name: Build, Core tests, replay probe (Mono, C# 5)
+        run: bash build.sh

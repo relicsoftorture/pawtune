@@ -24,7 +24,7 @@ namespace PawTune.Core
             snap.Fields.Add(prof);
 
             byte profile = 1;
-            int decoded = prof.RawHex != null ? IncaDecode.ActiveProfile(Bytes(prof.RawHex)) : -1;
+            int decoded = prof.RawHex != null ? IncaDecode.ActiveProfile(Compx.FromHex(prof.RawHex)) : -1;
             if (decoded >= 1 && decoded <= CommandPolicy.MaxProfile) profile = (byte)decoded;
             else if (!mouseSilent)
                 prof.Error = (prof.Error != null ? prof.Error + "; " : "profile " + decoded + " out of range; ") + ProfileAssumed;
@@ -135,14 +135,5 @@ namespace PawTune.Core
         static string Int(int v, string unit) { return v < 0 ? "unknown" : v + unit; }
 
         static string Unknown(byte code) { return "unknown (0x" + code.ToString("x2") + ")"; }
-
-        static byte[] Bytes(string hex)
-        {
-            if (hex.Length == 0) return new byte[0];
-            string[] parts = hex.Split(' ');
-            byte[] b = new byte[parts.Length];
-            for (int i = 0; i < parts.Length; i++) b[i] = byte.Parse(parts[i], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            return b;
-        }
     }
 }

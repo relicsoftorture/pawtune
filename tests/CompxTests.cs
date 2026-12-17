@@ -14,6 +14,7 @@ static class CompxTests
         Answers_RequiresOkAndEchoedPageAndCommand();
         Describe_FormatsTargetPageCommand();
         Hex_IsLowercaseSpaceSeparated();
+        FromHex_RoundTripsHex();
     }
 
     // Builds a 65-byte reply buffer: [report id 0][status, 0, target, len, page, cmd][payload...]
@@ -96,5 +97,16 @@ static class CompxTests
     {
         T.Eq("00 37 b0", Compx.Hex(new byte[] { 0x00, 0x37, 0xB0 }), "hex");
         T.Eq("", Compx.Hex(new byte[0]), "hex empty");
+    }
+
+    static void FromHex_RoundTripsHex()
+    {
+        byte[] b = Compx.FromHex("01 40 ff");
+        T.Eq(3, b.Length, "fromhex: length");
+        T.Eq((byte)0xff, b.Length == 3 ? b[2] : (byte)0, "fromhex: value");
+        T.Eq("00 37 b0", Compx.Hex(Compx.FromHex(Compx.Hex(new byte[] { 0x00, 0x37, 0xb0 }))), "fromhex: round trip");
+        T.Eq(0, Compx.FromHex("").Length, "fromhex: empty");
+        T.Eq(0, Compx.FromHex(null).Length, "fromhex: null");
+        T.Throws<System.FormatException>(delegate { Compx.FromHex("zz"); }, "fromhex: bad byte throws");
     }
 }

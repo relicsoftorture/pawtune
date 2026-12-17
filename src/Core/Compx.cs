@@ -99,6 +99,20 @@ namespace PawTune.Core
             return sb.ToString();
         }
 
+        // Inverse of Hex: "01 40" -> { 0x01, 0x40 }. Throws FormatException on a bad byte.
+        public static byte[] FromHex(string hex)
+        {
+            if (string.IsNullOrEmpty(hex)) return new byte[0];
+            string[] parts = hex.Split(new char[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+            byte[] b = new byte[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i].Length > 2 || !byte.TryParse(parts[i], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out b[i]))
+                    throw new System.FormatException("bad hex byte '" + parts[i] + "'");
+            }
+            return b;
+        }
+
         static ReplyKind KindOf(byte status)
         {
             switch (status)

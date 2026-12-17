@@ -14,6 +14,7 @@ static class IncaCommandsTests
         Policy_ReceiverTargetOnlyForFirmware();
         Policy_AllowsEveryCoreRead();
         Policy_ExtendedNeedsOptIn();
+        Policy_ReadOnlyWith_AllowsOnlyConfirmedExtended();
         Policy_ProfileOutOfRange();
         Policy_RejectsWrongLengthOrArgs();
         DpiStagesRequest_HasMaxStagesArg();
@@ -101,6 +102,19 @@ static class IncaCommandsTests
         T.Ok(!CommandPolicy.ReadOnly(false).Allows(r, out reason), "extended rejected without opt-in");
         T.Ok(reason != null && reason.Contains("extended"), "extended reason");
         T.Ok(CommandPolicy.ReadOnly(true).Allows(r, out reason), "extended allowed with opt-in");
+    }
+
+    static void Policy_ReadOnlyWith_AllowsOnlyConfirmedExtended()
+    {
+        string why;
+        CommandPolicy p = CommandPolicy.ReadOnlyWith(new Setting[] { Setting.ExtSensorAngle });
+        T.Ok(p.Allows(IncaCommands.Get(Setting.ExtSensorAngle).ToRequest(1), out why), "with: confirmed ext allowed");
+        T.Ok(!p.Allows(IncaCommands.Get(Setting.ExtLightning).ToRequest(1), out why), "with: unconfirmed ext refused");
+        T.Ok(why != null && why.Contains("not enabled"), "with: reason");
+        T.Ok(p.Allows(IncaCommands.Get(Setting.PollingRate).ToRequest(1), out why), "with: core reads still allowed");
+        T.Ok(!p.Allows(new CompxRequest(2, 1, 0x00, 2, 1), out why), "with: writes still refused");
+        T.Ok(!CommandPolicy.ReadOnlyWith(new Setting[0]).Allows(IncaCommands.Get(Setting.ExtSensorAngle).ToRequest(1), out why), "with: empty set allows no ext");
+        T.Ok(!CommandPolicy.ReadOnlyWith(null).Allows(IncaCommands.Get(Setting.ExtWheelGuard).ToRequest(1), out why), "with: null set allows no ext");
     }
 
     static void Policy_ProfileOutOfRange()

@@ -5,10 +5,19 @@ namespace PawTune.Core
     {
         public const int MaxProfile = 5;
         readonly bool allowExtended;
+        readonly System.Collections.Generic.List<Setting> confirmedExtended = new System.Collections.Generic.List<Setting>();
 
         CommandPolicy(bool allowExtended) { this.allowExtended = allowExtended; }
 
         public static CommandPolicy ReadOnly(bool allowExtended) { return new CommandPolicy(allowExtended); }
+
+        // Read-only, plus only the extended reads the user confirmed one by one.
+        public static CommandPolicy ReadOnlyWith(System.Collections.Generic.IEnumerable<Setting> confirmedExtended)
+        {
+            CommandPolicy p = new CommandPolicy(false);
+            if (confirmedExtended != null) p.confirmedExtended.AddRange(confirmedExtended);
+            return p;
+        }
 
         public bool Allows(CompxRequest r, out string reason)
         {
@@ -18,7 +27,7 @@ namespace PawTune.Core
             {
                 if (c.Target != r.Target || c.Page != r.Page || c.Command != r.Command || c.Length != r.Length) continue;
                 if (!ArgsMatch(c, r.Args)) continue;
-                if (c.Extended && !allowExtended) { reason = "extended read " + c.Setting + " not enabled"; return false; }
+                if (c.Extended && !allowExtended && !confirmedExtended.Contains(c.Setting)) { reason = "extended read " + c.Setting + " not enabled"; return false; }
                 reason = null;
                 return true;
             }
