@@ -22,6 +22,19 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: .\out\PawTune.exe --demo --unlock --render-dir out\render-win
+      - name: TEMPORARY - print two Benchmark renders into the log (artifact host is not reachable from the review session)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          foreach ($n in 'Benchmark-1','Benchmark-2','Benchmark-1-screen','Benchmark-2-screen') {
+            $f = "out\render-win\$n.png"
+            if (Test-Path $f) {
+              $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f))
+              Write-Host "B64BEGIN $n"
+              for ($i = 0; $i -lt $b.Length; $i += 3000) { Write-Host ("B64 " + $b.Substring($i, [Math]::Min(3000, $b.Length - $i))) }
+              Write-Host "B64END $n"
+            } else { Write-Host "B64MISSING $n" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: PawTune-Renders
