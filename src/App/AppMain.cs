@@ -15,6 +15,7 @@ namespace PawTune.App
         {
             bool demo = false, selftest = false, unlock = false, autorun = false, quiet = false;
             string page = "Device";
+            string renderDir = null;
             Size size = Size.Empty;
             for (int i = 0; i < args.Length; i++)
             {
@@ -26,13 +27,15 @@ namespace PawTune.App
                 else if (a == "--quiet") quiet = true;
                 else if (a == "--page" && i + 1 < args.Length) page = args[++i];
                 else if (a == "--size" && i + 1 < args.Length) size = ParseSize(args[++i]);
+                else if (a == "--render-dir" && i + 1 < args.Length) renderDir = args[++i];
                 else if (a == "--help" || a == "-h" || a == "/?")
                 {
-                    Console.WriteLine("PawTune [--demo] [--page Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock] [--autorun] [--quiet]");
+                    Console.WriteLine("PawTune [--demo] [--page Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock] [--autorun] [--quiet] [--render-dir DIR]");
                     Console.WriteLine("  --demo     use a simulated INCA; nothing is sent to a real mouse");
                     Console.WriteLine("  --unlock   (demo only) pre-accept the notice and run the angle-snapping self-test on the simulated mouse");
                     Console.WriteLine("  --autorun  (demo only, with --page Benchmark) run every benchmark once on synthetic data");
                     Console.WriteLine("  --quiet    (demo only) behave as if a game were in front: the quiet banner shows and nothing is sent");
+                    Console.WriteLine("  --render-dir DIR  draw every page to PNG files in DIR (what this PC's Windows really draws), then exit");
                     return 0;
                 }
             }
@@ -49,6 +52,7 @@ namespace PawTune.App
             if (demo && unlock) UnlockDemo(ctx);
 
             if (selftest) return SelfTest(ctx, form);
+            if (renderDir != null) return RenderPages(ctx, form, renderDir);
 
             Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs e)
             {
@@ -138,6 +142,62 @@ namespace PawTune.App
             int w, h;
             if (p.Length == 2 && int.TryParse(p[0], out w) && int.TryParse(p[1], out h) && w >= 600 && h >= 400) return new Size(w, h);
             return Size.Empty;
+        }
+
+        // Draws every page, scrolled in screen-high steps, to PNG files: <Page>-<n>.png from the control tree
+        // (DrawToBitmap) and <Page>-<n>-screen.png from the real screen where that works. CI uploads them so the
+        // way Windows itself draws the native controls (combo boxes, number boxes) can be looked at.
+        static int RenderPages(UiContext ctx, MainForm form, string dir)
+        {
+            Directory.CreateDirectory(dir);
+            form.ClientSize = new Size(Theme.S(1160), Theme.S(760));
+            form.Show();
+            Pump(ctx, 40);
+            int files = 0;
+            for (int i = 0; i < MainForm.PageNames.Length; i++)
+            {
+                form.ShowPage(i);
+                Pump(ctx, 8);
+                form.RefreshAll();
+                PageBase p = form.CurrentPage;
+                p.ArrangeAll();
+                int step = Math.Max(100, p.ClientSize.Height - Theme.S(40));
+                int total = p.DisplayRectangle.Height;
+                int offset = 0;
+                for (int shot = 1; shot <= 8; shot++)
+                {
+                    p.AutoScrollPosition = new Point(0, offset);
+                    Pump(ctx, 4);
+                    string baseName = Path.Combine(dir, MainForm.PageNames[i] + "-" + shot);
+                    try
+                    {
+                        using (Bitmap bmp = new Bitmap(form.Width, form.Height))
+                        {
+                            form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height));
+                            bmp.Save(baseName + ".png", System.Drawing.Imaging.ImageFormat.Png);
+                            files++;
+                        }
+                    }
+                    catch (Exception e) { Console.WriteLine("render: " + MainForm.PageNames[i] + " " + shot + " (control tree): " + e.Message); }
+                    try
+                    {
+                        using (Bitmap bmp = new Bitmap(form.Width, form.Height))
+                        using (Graphics g = Graphics.FromImage(bmp))
+                        {
+                            g.CopyFromScreen(form.Location, Point.Empty, form.Size);
+                            bmp.Save(baseName + "-screen.png", System.Drawing.Imaging.ImageFormat.Png);
+                            files++;
+                        }
+                    }
+                    catch (Exception e) { Console.WriteLine("render: " + MainForm.PageNames[i] + " " + shot + " (screen): " + e.Message); }
+                    offset += step;
+                    if (offset + p.ClientSize.Height - step >= total + step) break;
+                }
+            }
+            Console.WriteLine("render: wrote " + files + " file(s) to " + dir);
+            if (!form.IsDisposed) form.Close();
+            ctx.C.Dispose();
+            return files > 0 ? 0 : 1;
         }
 
         // Builds every page at two window sizes and checks that nothing sticks out of its container.

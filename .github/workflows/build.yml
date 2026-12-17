@@ -18,6 +18,15 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -ne 2) { Write-Host "expected exit 2, got $code"; exit 1 }
           exit 0
+      - name: Draw every page the way Windows draws it (demo data; a look at the native controls, not a test)
+        shell: pwsh
+        continue-on-error: true
+        run: .\out\PawTune.exe --demo --unlock --render-dir out\render-win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PawTune-Renders
+          path: out/render-win
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: PawTune-Probe
