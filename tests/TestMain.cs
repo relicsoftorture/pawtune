@@ -75,6 +75,7 @@ static class TestMain
         ApplyPipelineTests.Run();
         CapabilityTests.Run();
         StockRestoreTests.Run();
+        TrackingStatsTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }

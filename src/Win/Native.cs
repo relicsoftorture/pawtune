@@ -69,7 +69,7 @@ namespace PawTune.Win
 
         // ---- Raw Input (foreground only: flags 0, never RIDEV_INPUTSINK)
         public const int WM_INPUT = 0x00FF;
-        public const uint RID_HEADER = 0x10000005, RIDI_DEVICENAME = 0x20000007, RIDEV_REMOVE = 0x00000001;
+        public const uint RID_HEADER = 0x10000005, RID_INPUT = 0x10000003, RIM_TYPEMOUSE = 0, MOUSE_MOVE_ABSOLUTE = 0x0001, RIDI_DEVICENAME = 0x20000007, RIDEV_REMOVE = 0x00000001;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct RAWINPUTDEVICE
@@ -89,10 +89,28 @@ namespace PawTune.Win
             public IntPtr wParam;
         }
 
+        // RAWINPUT for a mouse report: the header followed by RAWMOUSE. The union of ulButtons
+        // (usButtonFlags, usButtonData) is 4-aligned in C, hence the explicit reserved field.
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWINPUTMOUSE
+        {
+            public RAWINPUTHEADER header;
+            public ushort usFlags;
+            public ushort reserved;
+            public ushort usButtonFlags;
+            public ushort usButtonData;
+            public uint ulRawButtons;
+            public int lLastX;
+            public int lLastY;
+            public uint ulExtraInformation;
+        }
+
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
         [DllImport("user32.dll", SetLastError = true)]
         public static extern uint GetRawInputData(IntPtr rawInput, uint command, out RAWINPUTHEADER data, ref uint size, uint headerSize);
+        [DllImport("user32.dll", EntryPoint = "GetRawInputData", SetLastError = true)]
+        public static extern uint GetRawInputMouse(IntPtr rawInput, uint command, out RAWINPUTMOUSE data, ref uint size, uint headerSize);
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern uint GetRawInputDeviceInfoW(IntPtr device, uint command, System.Text.StringBuilder data, ref uint size);
 

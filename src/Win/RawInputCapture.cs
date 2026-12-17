@@ -44,6 +44,8 @@ namespace PawTune.Win
             public string Name;
             public bool Matches;
             public long[] Ticks;
+            public int[] Dx, Dy;
+            public ushort[] Buttons;
             public int Count;
         }
 
@@ -58,7 +60,9 @@ namespace PawTune.Win
             readonly Label status = new Label();
             readonly uint headerSize = (uint)Marshal.SizeOf(typeof(Native.RAWINPUTHEADER));
             bool registered, everActive, focusLost;
-            long started;
+            long started, ended;
+            int unreadable; // reports whose motion/buttons could not be read, so deltas are not trustworthy
+            readonly uint mouseSize = (uint)Marshal.SizeOf(typeof(Native.RAWINPUTMOUSE));
 
             public CaptureForm(int seconds, string filter)
             {
@@ -116,6 +120,7 @@ namespace PawTune.Win
             {
                 stopTimer.Stop();
                 uiTimer.Stop();
+                if (started != 0 && ended == 0) ended = Stopwatch.GetTimestamp();
                 if (registered)
                 {
                     Native.RAWINPUTDEVICE[] rid = new Native.RAWINPUTDEVICE[1];
@@ -134,15 +139,25 @@ namespace PawTune.Win
                 if (m.Msg == Native.WM_INPUT)
                 {
                     long now = Stopwatch.GetTimestamp();
-                    Native.RAWINPUTHEADER h;
-                    uint size = headerSize;
-                    if (Native.GetRawInputData(m.LParam, Native.RID_HEADER, out h, ref size, headerSize) != unchecked((uint)-1))
-                        Stamp(h.hDevice, now);
+                    Native.RAWINPUTMOUSE mouse;
+                    uint size = mouseSize;
+                    if (Native.GetRawInputMouse(m.LParam, Native.RID_INPUT, out mouse, ref size, headerSize) != unchecked((uint)-1)
+                        && mouse.header.dwType == Native.RIM_TYPEMOUSE)
+                        Stamp(mouse.header.hDevice, now, mouse.lLastX, mouse.lLastY, mouse.usButtonFlags,
+                            (mouse.usFlags & Native.MOUSE_MOVE_ABSOLUTE) != 0);
+                    else
+                    {
+                        // Keep the timestamp (polling stats still hold) but remember that motion was not read.
+                        Native.RAWINPUTHEADER h;
+                        uint hsize = headerSize;
+                        if (Native.GetRawInputData(m.LParam, Native.RID_HEADER, out h, ref hsize, headerSize) != unchecked((uint)-1))
+                            Stamp(h.hDevice, now, 0, 0, 0, true);
+                    }
                 }
                 base.WndProc(ref m); // DefWindowProc cleans up the raw input buffer
             }
 
-            void Stamp(IntPtr device, long now)
+            void Stamp(IntPtr device, long now, int dx, int dy, ushort buttons, bool unreadableMotion)
             {
                 DeviceStamps d;
                 if (!devices.TryGetValue(device, out d))
@@ -150,10 +165,23 @@ namespace PawTune.Win
                     d = new DeviceStamps();
                     d.Name = DeviceName(device);
                     d.Matches = d.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
-                    if (d.Matches) d.Ticks = new long[capacity];
+                    if (d.Matches)
+                    {
+                        d.Ticks = new long[capacity];
+                        d.Dx = new int[capacity];
+                        d.Dy = new int[capacity];
+                        d.Buttons = new ushort[capacity];
+                    }
                     devices[device] = d;
                 }
-                if (d.Matches && d.Count < d.Ticks.Length) d.Ticks[d.Count] = now;
+                if (d.Matches && d.Count < d.Ticks.Length)
+                {
+                    d.Ticks[d.Count] = now;
+                    d.Dx[d.Count] = dx;
+                    d.Dy[d.Count] = dy;
+                    d.Buttons[d.Count] = buttons;
+                    if (unreadableMotion) unreadable++;
+                }
                 d.Count++;
             }
 
@@ -187,12 +215,20 @@ namespace PawTune.Win
                 RawCapture c = new RawCapture();
                 c.TicksPerSecond = Stopwatch.Frequency;
                 c.FocusLost = focusLost || !everActive;
+                if (started != 0)
+                    c.WindowSeconds = ((ended != 0 ? ended : Stopwatch.GetTimestamp()) - started) / (double)Stopwatch.Frequency;
                 DeviceStamps b = Busiest();
                 if (b != null)
                 {
                     c.Ticks = b.Ticks;
                     c.Count = Math.Min(b.Count, b.Ticks.Length);
                     c.DeviceName = b.Name;
+                    if (unreadable == 0)
+                    {
+                        c.Dx = b.Dx;
+                        c.Dy = b.Dy;
+                        c.Buttons = b.Buttons;
+                    }
                 }
                 else c.Ticks = new long[0];
                 foreach (DeviceStamps d in devices.Values)

@@ -11,6 +11,11 @@ namespace PawTune.Core
         public int Count;
         public long TicksPerSecond;
         public bool FocusLost;
+        // Seconds the capture window was open (0 = unknown, derive it from the timestamps).
+        public double WindowSeconds;
+        // Per-report relative motion and Raw Input button flags, parallel to Ticks (null = not recorded).
+        public int[] Dx, Dy;
+        public ushort[] Buttons;
         public string DeviceName;
         public Dictionary<string, int> ReportsPerDevice = new Dictionary<string, int>();
     }
