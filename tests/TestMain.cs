@@ -72,6 +72,7 @@ static class TestMain
         IncaWritesTests.Run();
         WritePolicyTests.Run();
         SimulatedIncaTests.Run();
+        ApplyPipelineTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }

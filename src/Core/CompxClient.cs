@@ -43,6 +43,9 @@ namespace PawTune.Core
             this.sleepMs = sleepMs ?? delegate(int ms) { System.Threading.Thread.Sleep(ms); };
         }
 
+        // Would the policy let this request through? (Lets callers refuse early, before journaling a write.)
+        public bool WouldAllow(CompxRequest r, out string reason) { return policy.Allows(r, out reason); }
+
         public int RequestsSent { get { return requestsSent; } }
         public List<string> SentLog { get { return sentLog; } }
 
