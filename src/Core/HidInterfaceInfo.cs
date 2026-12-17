@@ -15,13 +15,23 @@ namespace PawTune.Core
         // "&col04" in the device path -> 4; -1 when absent.
         public static int CollectionNumber(string path) { return HexAfter(path, "&col"); }
 
-        static int HexAfter(string path, string marker)
+        // "vid_37b0&pid_000a" in the device path. Lets the enumerator identify a device without opening it.
+        public static bool TryParseVidPid(string path, out int vid, out int pid)
+        {
+            vid = HexAfter(path, "vid_", 4);
+            pid = HexAfter(path, "pid_", 4);
+            return vid >= 0 && pid >= 0;
+        }
+
+        static int HexAfter(string path, string marker) { return HexAfter(path, marker, 2); }
+
+        static int HexAfter(string path, string marker, int digits)
         {
             if (path == null) return -1;
             int i = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-            if (i < 0 || i + marker.Length + 2 > path.Length) return -1;
+            if (i < 0 || i + marker.Length + digits > path.Length) return -1;
             int v;
-            return int.TryParse(path.Substring(i + marker.Length, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v) ? v : -1;
+            return int.TryParse(path.Substring(i + marker.Length, digits), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v) ? v : -1;
         }
     }
 }

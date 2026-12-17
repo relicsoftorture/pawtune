@@ -6,6 +6,7 @@ static class ProbePlanTests
     public static void Run()
     {
         InterfaceNumber_ParsesMiAndCol();
+        TryParseVidPid_FromPath();
         Select_ReceiverPicksMi02();
         Select_RejectsMi01VendorCollection();
         Select_CableAndReceiver_ReturnsTwoTargets();
@@ -51,6 +52,17 @@ static class ProbePlanTests
         T.Eq(-1, HidInterfaceInfo.InterfaceNumber(@"\\?\hid#vid_37b0&pid_0009#7&abc"), "no mi");
         T.Eq(-1, HidInterfaceInfo.InterfaceNumber(null), "null path");
         T.Eq(-1, HidInterfaceInfo.InterfaceNumber("x&mi_"), "truncated mi");
+    }
+
+    static void TryParseVidPid_FromPath()
+    {
+        int vid, pid;
+        T.Ok(HidInterfaceInfo.TryParseVidPid(@"\\?\HID#VID_37B0&PID_000A#7&abc&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", out vid, out pid), "vidpid: parsed");
+        T.Eq(0x37B0, vid, "vidpid: vid");
+        T.Eq(0x000A, pid, "vidpid: pid");
+        T.Ok(!HidInterfaceInfo.TryParseVidPid(@"\\?\hid#{abc}", out vid, out pid), "vidpid: absent");
+        T.Ok(!HidInterfaceInfo.TryParseVidPid(null, out vid, out pid), "vidpid: null");
+        T.Ok(!HidInterfaceInfo.TryParseVidPid("vid_37b0&pid_00", out vid, out pid), "vidpid: truncated");
     }
 
     static void Select_ReceiverPicksMi02()
