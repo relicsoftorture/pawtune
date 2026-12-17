@@ -71,6 +71,7 @@ static class TestMain
         JsonParseTests.Run();
         IncaWritesTests.Run();
         WritePolicyTests.Run();
+        SimulatedIncaTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
