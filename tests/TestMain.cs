@@ -62,6 +62,7 @@ static class TestMain
         HarnessTests.Run();
         CompxTests.Run();
         IncaCommandsTests.Run();
+        CompxClientTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
