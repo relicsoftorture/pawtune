@@ -15,6 +15,8 @@ namespace PawTune.App
         {
             X = x;
             AutoScroll = true;
+            HorizontalScroll.Enabled = false;
+            HorizontalScroll.Visible = false;
             BackColor = Theme.Bg;
             Stack.Pad = new Padding(Theme.S(28), Theme.S(24), Theme.S(28), Theme.S(28));
             Stack.Gap = Theme.S(16);
@@ -27,9 +29,16 @@ namespace PawTune.App
 
         protected T AddCard<T>(T card) where T : Control { return Stack.Add(card); }
 
+        // Arranges at the full width; if the content is taller than the window, again without the scrollbar's
+        // share, so the page never needs a horizontal scrollbar.
         public void ArrangeAll()
         {
-            Stack.Arrange(Math.Max(Theme.S(300), ClientSize.Width));
+            int sb = SystemInformation.VerticalScrollBarWidth;
+            int full = ClientSize.Width + (VerticalScroll.Visible ? sb : 0);
+            full = Math.Max(Theme.S(300), full);
+            Stack.Arrange(full);
+            if (Stack.Height > ClientSize.Height) Stack.Arrange(full - sb);
+            AutoScrollMinSize = new Size(0, Stack.Height);
         }
 
         // Called after every state change; pages update their text and enable/disable their buttons here.

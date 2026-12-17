@@ -6,6 +6,8 @@ namespace PawTune.App
         {
             switch (name)
             {
+                case "Device": return new DevicePage(x);
+                case "Tune": return new TunePage(x);
                 default: return new StubPage(x, name);
             }
         }

@@ -92,7 +92,8 @@ namespace PawTune.App
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(BackColor);
-            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Ink, Flags);
+            // one pixel in from the left: some glyphs ("0") otherwise lose their left edge under GDI+ on Mono
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(1, 0, Math.Max(1, Width - 1), Height), Ink, Flags);
         }
     }
 
@@ -153,7 +154,7 @@ namespace PawTune.App
         protected override void OnLayout(LayoutEventArgs levent) { }
     }
 
-    // Horizontal row: fixed-width children from the left, one fill child, optional right-aligned group.
+    // Horizontal row: fixed-width children from the left, fill children sharing what is left, optional right-aligned group.
     internal sealed class HRow : Panel, IFlow
     {
         sealed class Slot { public Control C; public int W; public bool Right; }
@@ -178,6 +179,8 @@ namespace PawTune.App
             return c;
         }
 
+        public void ClearSlots() { slots.Clear(); }
+
         public T AddRight<T>(T c, int width) where T : Control
         {
             Slot s = new Slot(); s.C = c; s.W = width; s.Right = true;
@@ -192,22 +195,21 @@ namespace PawTune.App
             arranging = true;
             try
             {
-                int used = 0, visible = 0;
-                Slot fill = null;
+                int used = 0, visible = 0, fills = 0;
                 foreach (Slot s in slots)
                 {
                     if (!s.C.Visible) continue;
                     visible++;
-                    if (s.W == 0) { if (fill == null) fill = s; continue; }
+                    if (s.W == 0) { fills++; continue; }
                     used += s.W > 0 ? s.W : s.C.Width;
                 }
                 int gaps = Math.Max(0, visible - 1) * Gap;
-                int fillW = Math.Max(Theme.S(40), width - used - gaps);
+                int fillW = Math.Max(Theme.S(40), (width - used - gaps) / Math.Max(1, fills));
                 int rowH = MinHeight;
                 foreach (Slot s in slots)
                 {
                     if (!s.C.Visible) continue;
-                    int w = s.W == 0 ? (s == fill ? fillW : Theme.S(40)) : (s.W > 0 ? s.W : s.C.Width);
+                    int w = s.W == 0 ? fillW : (s.W > 0 ? s.W : s.C.Width);
                     IFlow f = s.C as IFlow;
                     int h;
                     if (f != null) { s.C.Width = w; h = f.Arrange(w); }
@@ -232,7 +234,7 @@ namespace PawTune.App
     }
 
     // A white rounded card with a faint shadow.
-    internal sealed class PCard : VStack
+    internal class PCard : VStack
     {
         public PCard()
         {
