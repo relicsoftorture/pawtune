@@ -43,6 +43,8 @@ namespace PawTune.App
         readonly PText gateResult, quietText, auroraText, folderMsg, journalNote;
         readonly FillList journal;
         readonly PButton openFolder;
+        readonly PToggle trayToggle = new PToggle();
+        readonly PText trayMsg;
         string journalSig = "";
 
         public SafetyPage(UiContext x)
@@ -93,6 +95,24 @@ namespace PawTune.App
             };
             foreach (string l in fix) rec.Add(new PText(l, TextKind.Body));
             AddCard(rec);
+
+            PCard win = new PCard();
+            win.AddHeading("The window");
+            HRow tr = new HRow();
+            tr.Add(trayToggle, -1);
+            tr.Add(new PText("Keep PawTune in the notification area when I close the window", TextKind.Body), 0);
+            win.Add(tr);
+            win.Add(new PText("PawTune never starts with Windows by itself and runs no timers in the background. While the window is hidden it only reacts to the receiver or cable being plugged in or out, with a read-only look at the mouse that is skipped while a game is in front. Exit from the tray icon's menu.", TextKind.Muted));
+            trayMsg = win.Add(new PText("", TextKind.Warn));
+            trayMsg.Visible = false;
+            trayToggle.CheckedChanged += delegate
+            {
+                string msg = X.C.SetCloseToTray(trayToggle.Checked);
+                trayMsg.Visible = msg != null;
+                if (msg != null) trayMsg.SetText(msg);
+                ArrangeAll();
+            };
+            AddCard(win);
 
             PCard env = new PCard();
             env.AddHeading("This PC");
@@ -155,6 +175,7 @@ namespace PawTune.App
             auroraText.Kind = aurora ? TextKind.Warn : TextKind.Body;
             auroraText.SetText(aurora ? "LAMZU Aurora is running. Close it before changing settings here so the two don't fight over the mouse." : "LAMZU Aurora is not running.");
 
+            trayToggle.SetSilently(X.C.CloseToTray);
             RefreshJournal();
             ArrangeAll();
         }

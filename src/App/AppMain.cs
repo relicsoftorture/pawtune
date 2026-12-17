@@ -13,7 +13,7 @@ namespace PawTune.App
         [STAThread]
         static int Main(string[] args)
         {
-            bool demo = false, selftest = false, unlock = false, autorun = false;
+            bool demo = false, selftest = false, unlock = false, autorun = false, quiet = false;
             string page = "Device";
             Size size = Size.Empty;
             for (int i = 0; i < args.Length; i++)
@@ -23,14 +23,16 @@ namespace PawTune.App
                 else if (a == "--selftest-ui") selftest = true;
                 else if (a == "--unlock") unlock = true;
                 else if (a == "--autorun") autorun = true;
+                else if (a == "--quiet") quiet = true;
                 else if (a == "--page" && i + 1 < args.Length) page = args[++i];
                 else if (a == "--size" && i + 1 < args.Length) size = ParseSize(args[++i]);
                 else if (a == "--help" || a == "-h" || a == "/?")
                 {
-                    Console.WriteLine("PawTune [--demo] [--page Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock]");
+                    Console.WriteLine("PawTune [--demo] [--page Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock] [--autorun] [--quiet]");
                     Console.WriteLine("  --demo     use a simulated INCA; nothing is sent to a real mouse");
                     Console.WriteLine("  --unlock   (demo only) pre-accept the notice and run the angle-snapping self-test on the simulated mouse");
                     Console.WriteLine("  --autorun  (demo only, with --page Benchmark) run every benchmark once on synthetic data");
+                    Console.WriteLine("  --quiet    (demo only) behave as if a game were in front: the quiet banner shows and nothing is sent");
                     return 0;
                 }
             }
@@ -43,6 +45,7 @@ namespace PawTune.App
             MainForm form = new MainForm(ctx);
             if (!size.IsEmpty) { form.ClientSize = size; }
             if (demo) SeedDemoProfiles(ctx);
+            if (demo && quiet) ctx.C.StayQuiet = delegate { return true; };
             if (demo && unlock) UnlockDemo(ctx);
 
             if (selftest) return SelfTest(ctx, form);
@@ -156,7 +159,7 @@ namespace PawTune.App
                     CheckBounds(p, MainForm.PageNames[i] + "@" + size.Width + "x" + size.Height, bad, true);
                 }
             }
-            if (ctx.Demo) BenchSelfTest(ctx, form, bad);
+            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
             form.Close();
             if (bad.Count > 0)
             {
@@ -216,6 +219,42 @@ namespace PawTune.App
             }
         }
 
+        // Demo only: with a game "in front" the banner shows on every page, nothing sticks out, and a write is refused.
+        static void QuietSelfTest(UiContext ctx, MainForm form, List<string> bad)
+        {
+            if (ctx.C.Current == null) return;
+            int writes = 0;
+            // The status strip and the banner must stay inside the window with the demo guard text showing, quiet or not.
+            form.ClientSize = new Size(Theme.S(1160), Theme.S(760));
+            form.RefreshAll();
+            CheckBounds(form, "shell", bad, false);
+            if (form.StatusBarHeight > Theme.S(48)) bad.Add("shell: the status bar grew to " + form.StatusBarHeight + " px for short texts");
+            Func<bool> before = ctx.C.StayQuiet;
+            ctx.C.StayQuiet = delegate { return true; };
+            try
+            {
+                form.ClientSize = new Size(Theme.S(1160), Theme.S(760));
+                for (int i = 0; i < MainForm.PageNames.Length; i++)
+                {
+                    form.ShowPage(i);
+                    Pump(ctx, 4);
+                    form.RefreshAll();
+                    if (!form.QuietBannerVisible) bad.Add("quiet: no banner on " + MainForm.PageNames[i]);
+                    form.CurrentPage.ArrangeAll();
+                    CheckBounds(form, "quiet/" + MainForm.PageNames[i], bad, false);
+                    if (form.StatusBarHeight > Theme.S(48)) bad.Add("quiet/" + MainForm.PageNames[i] + ": the status bar grew to " + form.StatusBarHeight + " px");
+                }
+                ApplyResult r = ctx.C.Apply(SettingValue.DebounceMs(3));
+                if (r.Status != ApplyStatus.Refused || r.Message == null || r.Message.IndexOf("quiet", StringComparison.OrdinalIgnoreCase) < 0)
+                    bad.Add("quiet: a change was not refused with the quiet message (" + r.Status + ")");
+                writes++;
+            }
+            finally { ctx.C.StayQuiet = before; }
+            form.RefreshAll();
+            if (form.QuietBannerVisible) bad.Add("quiet: the banner stayed after the game left");
+            if (writes != 1) bad.Add("quiet: selftest did not reach its end");
+        }
+
         static void Pump(UiContext ctx, int rounds)
         {
             for (int i = 0; i < rounds; i++)
@@ -235,7 +274,7 @@ namespace PawTune.App
                 if (c.Left < 0 || c.Right > parent.ClientSize.Width + 1)
                     bad.Add("outside its parent horizontally: " + here + " (" + c.Left + ".." + c.Right + " of " + parent.ClientSize.Width + ")");
                 if (!scrollsVertically && (c.Top < 0 || c.Bottom > parent.ClientSize.Height + 1))
-                    bad.Add("outside its parent vertically: " + here);
+                    bad.Add("outside its parent vertically: " + here + " (" + c.Top + ".." + c.Bottom + " of " + parent.ClientSize.Height + ")");
                 CheckBounds(c, here, bad, c is VStack || c is PageBase);
             }
         }

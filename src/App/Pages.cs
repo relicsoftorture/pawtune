@@ -12,6 +12,7 @@ namespace PawTune.App
                 case "Benchmark": return new BenchPage(x);
                 case "Diagnostics": return new DiagnosticsPage(x);
                 case "Safety": return new SafetyPage(x);
+                case "Lab": return new LabPage(x);
                 default: return new StubPage(x, name);
             }
         }

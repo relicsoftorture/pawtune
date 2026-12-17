@@ -19,6 +19,9 @@ namespace PawTune.App
         readonly PText busyText = new PText("", TextKind.Muted);
         readonly Spinner spinner = new Spinner();
         readonly HRow strip = new HRow();
+        readonly QuietBanner quietBar = new QuietBanner();
+        NotifyIcon tray;
+        bool exiting;
         int current = -1;
 
         public MainForm(UiContext x)
@@ -86,6 +89,8 @@ namespace PawTune.App
             Controls.Add(host);
             Controls.Add(bottom);
             Controls.Add(rail);
+            Controls.Add(quietBar);
+            Controls.SetChildIndex(quietBar, 1);   // docked after the rail and the status strip, before the page area
             // dock order: fill first in the list is laid out last
             host.BringToFront();
 
@@ -94,14 +99,32 @@ namespace PawTune.App
             Activated += delegate { OnActivated2(); };
         }
 
+        public int StatusBarHeight { get { return strip.Parent == null ? 0 : strip.Parent.Height; } }
+        public bool QuietBannerVisible { get { return quietBar.Visible; } }
+
         public PageBase CurrentPage { get { return current >= 0 ? pages[current] : null; } }
         public PageBase PageAt(int i) { return EnsurePage(i); }
 
         void LayoutStrip(Panel bottom)
         {
             int w = Math.Max(Theme.S(200), bottom.ClientSize.Width - bottom.Padding.Horizontal);
+            FitStripText(guardText, w * 2 / 5);
+            FitStripText(busyText, w / 3);
             strip.Arrange(w);
+            int want = Math.Max(Theme.S(40), strip.Height + Theme.S(16));   // a long message grows the bar instead of spilling out of it
+            if (bottom.Height != want) bottom.Height = want;
             strip.Location = new Point(bottom.Padding.Left, (bottom.ClientSize.Height - strip.Height) / 2);
+        }
+
+        // The right-hand texts of the status strip take the width of their words (up to max); an empty one is hidden.
+        // A PText starts 0 wide, so without this a non-empty text wrapped one letter per line.
+        static void FitStripText(PText t, int max)
+        {
+            t.Visible = !string.IsNullOrEmpty(t.Text);
+            if (!t.Visible) return;
+            Size s = TextRenderer.MeasureText(t.Text, t.Font, new Size(100000, 1000),
+                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            t.Width = Math.Max(Theme.S(20), Math.Min(max, s.Width + Theme.S(6)));
         }
 
         void PaintRail(object sender, PaintEventArgs e)
@@ -168,7 +191,10 @@ namespace PawTune.App
             else connText.SetText(c.Devices.Count == 0 ? "No INCA found. Plug in the receiver or the cable." : "Not connected");
             List<string> guards = new List<string>();
             if (x.Demo) guards.Add("Demo: simulated INCA");
-            if (c.StayQuiet != null && SafeQuiet(c)) guards.Add("Quiet: a game or full-screen app is in front");
+            bool quiet = c.StayQuiet != null && SafeQuiet(c);
+            if (quiet) guards.Add("Quiet mode");
+            quietBar.Visible = quiet;
+            if (quiet) quietBar.Say("A game or full-screen app is in front, so PawTune is staying quiet: nothing is sent to the mouse and changes and tests are paused until it is gone.");
             if (x.AuroraRunning()) guards.Add("LAMZU Aurora is running");
             guardText.SetText(string.Join("  |  ", guards.ToArray()));
             bool busy = x.Runner.Running || c.Busy;
@@ -190,11 +216,103 @@ namespace PawTune.App
             else RefreshStrip();
         }
 
+        // ---- tray: only when the user turned on "keep in the tray"; the icon exists only while the window is hidden
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!exiting && e.CloseReason == CloseReason.UserClosing && x.C.CloseToTray && !x.Demo)
+            {
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            DisposeTray();
+            base.OnFormClosing(e);
+        }
+
+        void HideToTray()
+        {
+            if (tray == null)
+            {
+                tray = new NotifyIcon();
+                tray.Icon = Icon;
+                tray.Text = "PawTune";
+                ContextMenuStrip menu = new ContextMenuStrip();
+                menu.Items.Add("Open PawTune", null, delegate { RestoreFromTray(); });
+                menu.Items.Add("Exit", null, delegate { ExitApp(); });
+                tray.ContextMenuStrip = menu;
+                tray.DoubleClick += delegate { RestoreFromTray(); };
+            }
+            tray.Visible = true;
+            Hide();
+        }
+
+        void RestoreFromTray()
+        {
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+            if (tray != null) tray.Visible = false;
+        }
+
+        void ExitApp()
+        {
+            exiting = true;
+            DisposeTray();
+            Close();
+        }
+
+        void DisposeTray()
+        {
+            if (tray == null) return;
+            tray.Visible = false;
+            tray.Dispose();
+            tray = null;
+        }
+
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
             if (current < 0) ShowPage(0);
             x.Do(delegate { x.DetectAndConnect(); });
+        }
+    }
+
+    // A thin strip above the pages, shown only while PawTune is staying quiet.
+    internal sealed class QuietBanner : Panel
+    {
+        readonly PText text = new PText("", TextKind.Warn);
+
+        public QuietBanner()
+        {
+            Dock = DockStyle.Top;
+            BackColor = Theme.AmberBg;
+            Visible = false;
+            text.BackColor = Theme.AmberBg;
+            Controls.Add(text);
+            Height = Theme.S(40);
+        }
+
+        public void Say(string message)
+        {
+            text.SetText(message);
+            Fit();
+        }
+
+        void Fit()
+        {
+            int pad = Theme.S(24);
+            text.Location = new Point(pad, Theme.S(10));
+            int w = Math.Max(Theme.S(120), Width - 2 * pad);
+            text.Arrange(w);
+            text.Width = w;
+            Height = text.Height + 2 * Theme.S(10);
+        }
+
+        protected override void OnResize(EventArgs eventargs)
+        {
+            base.OnResize(eventargs);
+            Fit();
         }
     }
 }
