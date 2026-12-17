@@ -159,7 +159,7 @@ namespace PawTune.App
                     CheckBounds(p, MainForm.PageNames[i] + "@" + size.Width + "x" + size.Height, bad, true);
                 }
             }
-            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
+            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
             DeviceChangeSelfTest(ctx, bad);
             CloseSelfTest(ctx, form, bad);
             if (!form.IsDisposed) form.Close();
@@ -219,6 +219,18 @@ namespace PawTune.App
                 dp.ArrangeAll();
                 CheckBounds(dp, "Diagnostics(results)@" + size.Width + "x" + size.Height, bad, true);
             }
+        }
+
+        // Demo only, after BenchSelfTest has passed the angle-snapping self-test: the Safety checklist must say so.
+        static void SafetySelfTest(UiContext ctx, MainForm form, List<string> bad)
+        {
+            if (!ctx.C.SelfTestPassed) { bad.Add("safety: the self-test did not pass in this run"); return; }
+            form.ShowPage("Safety");
+            Pump(ctx, 6);
+            form.RefreshAll();
+            SafetyPage sp = form.CurrentPage as SafetyPage;
+            if (sp == null) { bad.Add("safety: the Safety page did not open"); return; }
+            if (sp.SelfTestRowText != "Passed") bad.Add("safety: the self-test row says \"" + sp.SelfTestRowText + "\" although the self-test passed");
         }
 
         // Demo only: with a game "in front" the banner shows on every page, nothing sticks out, and a write is refused.

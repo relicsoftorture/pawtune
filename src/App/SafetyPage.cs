@@ -144,6 +144,9 @@ namespace PawTune.App
             return r;
         }
 
+        // For the UI selftest: what the "self-test passed" row says right now.
+        internal string SelfTestRowText { get { return gSnap.Text; } }
+
         static void Mark(PBadge b, bool ok, string yes, string no)
         {
             if (ok) b.Set(yes, Theme.MintFg, Theme.MintBg); else b.Set(no, Theme.GreyFg, Theme.GreyBg);
@@ -157,7 +160,7 @@ namespace PawTune.App
             Mark(gFw, conn && c.Firmware != null, "Yes", "No");
             Mark(gAck, c.Acknowledged, "Yes", "Not yet");
             Mark(gStock, conn && c.StockSaved, "Yes", "No");
-            Mark(gSnap, conn && c.BadgeFor(Setting.AngleSnapping) == Badge.Verified, "Passed", "Not yet");
+            Mark(gSnap, conn && c.SelfTestPassed, "Passed", "Not yet");
 
             if (!conn) { gateResult.Kind = TextKind.Muted; gateResult.SetText("Connect to a mouse to see what can be changed."); }
             else

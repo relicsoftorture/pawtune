@@ -164,6 +164,17 @@ namespace PawTune.Core
 
         public Badge BadgeFor(Setting s) { return Capability.BadgeOf(s, Context(), verified); }
 
+        // True once the angle-snapping self-test has passed on THIS connection and firmware. Ask this, not the
+        // badge: a passed self-test reads StoredOnly, because no PawTune test measures that setting's effect.
+        public bool SelfTestPassed
+        {
+            get
+            {
+                return Current != null && !string.IsNullOrEmpty(Firmware)
+                    && verified.IsVerified(Setting.AngleSnapping, Current.Role, Firmware);
+            }
+        }
+
         public bool IsGranted(Setting s)
         {
             if (restoring) return RestoreAllowed(s);

@@ -15,6 +15,7 @@ static class AppControllerTests
         Apply_BeforeAcknowledge_Refused_ZeroWrites();
         Ladder_Acknowledge_ThenDebounceLocked_VerifyAngle_ThenDebounceApplies();
         Ladder_WiredVerified_DoesNotUnlockReceiver();
+        SelfTestPassed_FollowsTheSelfTestPerConnection();
         UnknownFirmware_Locks();
         UnfinishedJournal_SetsNotice();
         Reentrancy_ApplyInsideChangedHandler_Throws();
@@ -202,6 +203,22 @@ static class AppControllerTests
         WriteDecision d = r.C.DecisionFor(Setting.Debounce);
         T.Ok(!d.Allowed && d.Reason.Contains("self-test"), "per-connection: the receiver needs its own self-test: " + d.Reason);
         T.Ok(r.C.DecisionFor(Setting.AngleSnapping).Allowed, "per-connection: but its first rung is open");
+    }
+
+    // The Safety checklist and the Tune ladder ask "did the angle-snapping self-test pass on this connection?".
+    // That must not depend on the badge, which says StoredOnly once it passed.
+    static void SelfTestPassed_FollowsTheSelfTestPerConnection()
+    {
+        Rig r = new Rig();
+        T.Ok(!r.C.SelfTestPassed, "selftest flag: false with nothing connected");
+        r.ConnectWired();
+        r.C.AcknowledgeWrites();
+        T.Ok(!r.C.SelfTestPassed, "selftest flag: false before the self-test");
+        SelfTestResult t = r.C.Verify(Setting.AngleSnapping);
+        T.Ok(t.Passed, "selftest flag: self-test: " + t.Message);
+        T.Ok(r.C.SelfTestPassed, "selftest flag: true after it passed, although the badge reads " + r.C.BadgeFor(Setting.AngleSnapping));
+        T.Ok(r.C.Connect(r.Entry(DeviceRole.Receiver8K)), "selftest flag: connect receiver: " + r.C.Status);
+        T.Ok(!r.C.SelfTestPassed, "selftest flag: the receiver has not passed its own self-test");
     }
 
     static void UnknownFirmware_Locks()

@@ -23,7 +23,7 @@ namespace PawTune.App
             // ---- the ladder
             PCard gate = new PCard();
             gate.AddHeading("Unlocking changes");
-            gate.Add(new PText("Writes unlock in three steps, separately for each connection and firmware version, because the write commands come from documentation of similar LAMZU mice and have not been verified on your INCA yet.", TextKind.Muted));
+            gate.Add(new PText("Writes unlock in three steps. You accept the notice once; the stock snapshot and the self-test are repeated for each connection and firmware version. The write commands come from documentation of similar LAMZU mice, so each setting stays Experimental until it is read back on your INCA.", TextKind.Muted));
 
             HRow r1 = new HRow();
             r1.Add(step1, -1);
@@ -204,7 +204,7 @@ namespace PawTune.App
             AppController c = X.C;
             bool connected = c.Current != null;
             bool ack = c.Acknowledged;
-            bool angleDone = connected && c.BadgeFor(Setting.AngleSnapping) != Badge.Experimental;
+            bool angleDone = connected && c.SelfTestPassed;
             bool canSelfTest = connected && c.DecisionFor(Setting.AngleSnapping).Allowed && !angleDone;
 
             Stage(step1, ack ? 2 : 1);
