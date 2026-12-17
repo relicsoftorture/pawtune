@@ -61,9 +61,21 @@ namespace PawTune.Core
             return new SettingValue(Setting.DpiStages, d.ToArray());
         }
 
+        // The DPI reply can be longer than the table it describes; keep exactly 2 + 4 * count bytes.
+        public static byte[] NormalizeReply(Setting s, byte[] payload)
+        {
+            if (payload == null || s != Setting.DpiStages || payload.Length < 2) return payload;
+            int want = 2 + 4 * payload[1];
+            if (payload.Length <= want) return payload;
+            byte[] cut = new byte[want];
+            Array.Copy(payload, 0, cut, 0, want);
+            return cut;
+        }
+
         // A read reply is [profile, value...]; null when there is no value byte.
         public static SettingValue FromRaw(Setting s, byte[] readPayload)
         {
+            readPayload = NormalizeReply(s, readPayload);
             if (readPayload == null || readPayload.Length < 2) return null;
             byte[] data = new byte[readPayload.Length - 1];
             Array.Copy(readPayload, 1, data, 0, data.Length);

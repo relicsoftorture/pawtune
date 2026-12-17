@@ -159,16 +159,7 @@ namespace PawTune.Core
             catch (CompxException) { return null; }
         }
 
-        // The DPI reply can be longer than the table it describes; keep exactly 2 + 4 * count bytes.
-        static byte[] Normalize(Setting s, byte[] payload)
-        {
-            if (s != Setting.DpiStages || payload.Length < 2) return payload;
-            int want = 2 + 4 * payload[1];
-            if (payload.Length <= want) return payload;
-            byte[] cut = new byte[want];
-            Array.Copy(payload, 0, cut, 0, want);
-            return cut;
-        }
+        static byte[] Normalize(Setting s, byte[] payload) { return SettingValue.NormalizeReply(s, payload); }
 
         static bool Matches(byte[] actual, byte[] expected)
         {
