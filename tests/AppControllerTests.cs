@@ -28,6 +28,8 @@ static class AppControllerTests
         ApplyProfile_LockedSetting_ZeroWrites();
         Settings_CorruptFile_TreatedAsNotAcknowledged();
         Settings_AcknowledgePersists();
+        Detect_DeviceGone_DropsTheConnection();
+        Disconnect_LocksWrites();
     }
 
     sealed class CountingProvider : IDeviceProvider
@@ -391,5 +393,33 @@ static class AppControllerTests
         T.Ok(again.Acknowledged, "settings: the acknowledgement survives a restart");
         AppController other = r.New(new AppPaths(r.Stock, SimTest.TempDir()));
         T.Ok(!other.Acknowledged, "settings: a new data folder starts unacknowledged");
+    }
+
+    static void Detect_DeviceGone_DropsTheConnection()
+    {
+        Rig r = new Rig();
+        r.ConnectWired();
+        r.Unlock();
+        T.Ok(r.C.DecisionFor(Setting.Debounce).Allowed, "gone: writes were open");
+        r.P.Inner.Unplug(DeviceRole.Wired);
+        r.C.Detect();
+        T.Ok(r.C.Current == null, "gone: the connection is dropped");
+        T.Ok(!r.C.DecisionFor(Setting.Debounce).Allowed, "gone: writes are locked again");
+        ApplyResult a = r.C.Apply(SettingValue.DebounceMs(4));
+        T.Eq(ApplyStatus.Refused, a.Status, "gone: apply refused");
+        T.Eq(1, r.C.Devices.Count, "gone: only the receiver is listed");
+        r.P.Inner.Plug(DeviceRole.Wired);
+        r.C.Detect();
+        T.Eq(2, r.C.Devices.Count, "gone: plugging it back lists it again");
+    }
+
+    static void Disconnect_LocksWrites()
+    {
+        Rig r = new Rig();
+        r.ConnectWired();
+        r.Unlock();
+        r.C.Disconnect();
+        T.Ok(r.C.Current == null && r.C.Latest == null, "disconnect: nothing is held");
+        T.Ok(!r.C.DecisionFor(Setting.AngleSnapping).Allowed, "disconnect: locked");
     }
 }

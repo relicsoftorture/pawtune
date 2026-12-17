@@ -7,6 +7,7 @@ namespace PawTune.Core
     public sealed class SimulatedProvider : IDeviceProvider
     {
         readonly Dictionary<DeviceRole, SimulatedInca> sims = new Dictionary<DeviceRole, SimulatedInca>();
+        readonly HashSet<DeviceRole> unplugged = new HashSet<DeviceRole>();
 
         public SimulatedProvider()
         {
@@ -21,11 +22,15 @@ namespace PawTune.Core
             return s;
         }
 
+        public void Unplug(DeviceRole role) { unplugged.Add(role); }
+        public void Plug(DeviceRole role) { unplugged.Remove(role); }
+
         public List<DeviceEntry> Detect()
         {
             List<DeviceEntry> list = new List<DeviceEntry>();
             foreach (DeviceRole role in new DeviceRole[] { DeviceRole.Wired, DeviceRole.Receiver8K })
             {
+                if (unplugged.Contains(role)) continue;
                 DeviceEntry e = new DeviceEntry();
                 e.Role = role;
                 e.Title = DeviceEntry.TitleFor(role);
@@ -45,6 +50,7 @@ namespace PawTune.Core
 
         public IFeatureChannel Open(DeviceEntry e, CommandPolicy policy)
         {
+            if (unplugged.Contains(e.Role)) throw new InvalidOperationException(e.Role + " is not plugged in");
             return Sim(e.Role);
         }
     }

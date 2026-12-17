@@ -90,10 +90,36 @@ namespace PawTune.Core
 
         // ---- no device traffic -------------------------------------------------------------------
 
+        // Enumerates only. If the connected device is gone, the connection is dropped (unless an operation is
+        // running; the next Detect then catches it), so writes can't be aimed at a vanished handle.
         public void Detect()
         {
             List<DeviceEntry> found = provider.Detect();
             Devices = found ?? new List<DeviceEntry>();
+            DeviceEntry cur = Current;
+            if (cur != null)
+            {
+                bool present = false;
+                foreach (DeviceEntry e in Devices) if (e.Role == cur.Role && e.Usable) present = true;
+                if (!present)
+                {
+                    lock (gate)
+                    {
+                        if (!busy) { DropConnection(); Status = cur.Title + " is no longer connected."; }
+                    }
+                }
+            }
+            Raise();
+        }
+
+        public void Disconnect()
+        {
+            lock (gate)
+            {
+                if (busy) throw new InvalidOperationException("Another device operation is still running.");
+                DropConnection();
+            }
+            Status = "Disconnected.";
             Raise();
         }
 

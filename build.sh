@@ -23,3 +23,16 @@ grep -q 't02 p01 c80' out/replay/commands-sent.txt
 # `! grep` would never fail under set -e, so test explicitly: no write opcode (command < 0x80) was sent.
 if grep -Eq ' c[0-7][0-9a-f]' out/replay/commands-sent.txt; then echo "FAIL: write opcode in commands-sent.txt"; exit 1; fi
 echo "probe replay: ok"
+
+# The app: Core + Win + App in one exe. Win32 calls stay in src/Win; the UI layer has none.
+if grep -Eq 'DllImport' src/App/*.cs; then echo "FAIL: DllImport in src/App"; exit 1; fi
+mcs -langversion:5 -nologo -target:winexe -out:out/PawTune.exe -r:System.Windows.Forms -r:System.Drawing -r:System.Management \
+    "${core[@]}" src/Win/*.cs src/App/*.cs
+if command -v xvfb-run >/dev/null 2>&1; then
+  ui_out=$(xvfb-run -a -s "-screen 0 1280x800x24" mono out/PawTune.exe --demo --selftest-ui 2>&1) || { echo "$ui_out"; echo "FAIL: ui selftest"; exit 1; }
+  if ! echo "$ui_out" | grep -q "ui selftest: ok"; then echo "$ui_out"; echo "FAIL: ui selftest did not report ok"; exit 1; fi
+  echo "ui selftest: ok"
+else
+  echo "ui selftest: skipped (xvfb-run not installed)"
+fi
+
