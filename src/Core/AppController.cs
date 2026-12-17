@@ -291,6 +291,46 @@ namespace PawTune.Core
             }, delegate(string why) { RestorePreview p = new RestorePreview(); p.Error = why; return p; });
         }
 
+        static AbReport Halted(Condition a, Condition b, string why)
+        {
+            AbReport r = new AbReport();
+            r.ConditionA = a == null ? null : a.Name;
+            r.ConditionB = b == null ? null : b.Name;
+            r.Stopped = why;
+            r.Restored = true;
+            r.RestoreMessage = "Nothing was changed.";
+            return r;
+        }
+
+        // Alternates two conditions on the connected mouse and compares how reports reach Windows. Every
+        // setting involved must be unlocked first, so a locked run sends nothing at all; the runner puts the
+        // original values back afterwards.
+        public AbReport RunAb(Condition a, Condition b, int pairs, int seconds, IBenchHost host)
+        {
+            return Op<AbReport>(delegate
+            {
+                if (pipe == null) return Halted(a, b, "Not connected to a mouse.");
+                if (pairs < 1 || pairs > 5) return Halted(a, b, "Choose 1 to 5 pairs.");
+                if (seconds < 5 || seconds > 30) return Halted(a, b, "Choose 5 to 30 seconds per run.");
+                int values = 0;
+                foreach (Condition c in new Condition[] { a, b })
+                    foreach (SettingValue v in c.Values)
+                    {
+                        values++;
+                        WriteDecision d = DecisionFor(v.Setting);
+                        if (!d.Allowed) return Halted(a, b, v.Setting + " is locked: " + d.Reason + " Nothing was changed.");
+                        string why;
+                        if (!IncaWrites.Validate(Current.Role, v.Setting, v.ToArgs(1), out why))
+                            return Halted(a, b, v.Setting + " doesn't fit this connection: " + why + " Nothing was changed.");
+                    }
+                if (values == 0) return Halted(a, b, "There is nothing to compare.");
+                AbReport rep = AbRunner.Run(pipe, client, Current.Role, a, b, pairs, seconds, host);
+                ReadLatest();
+                Status = rep.Stopped != null ? rep.Stopped : "A/B test finished. " + rep.RestoreMessage;
+                return rep;
+            }, delegate(string why) { return Halted(a, b, why); });
+        }
+
         public List<ApplyResult> RestoreStock()
         {
             return Op<List<ApplyResult>>(delegate

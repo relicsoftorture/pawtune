@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+
+namespace PawTune.Core
+{
+    // Turns analyzer results into the named numbers a saved run keeps. An invalid result produces nothing:
+    // a run that didn't measure anything is shown to the user but never saved as a "result".
+    public static class BenchMetrics
+    {
+        public static List<BenchMetric> Noise(NoiseStats s)
+        {
+            List<BenchMetric> m = new List<BenchMetric>();
+            if (s == null || !s.Valid) return m;
+            m.Add(new BenchMetric("moving reports per minute", s.MovingPerMinute, "/min"));
+            m.Add(new BenchMetric("counts while still", s.CountsAbs, "counts"));
+            m.Add(new BenchMetric("reports", s.Reports, ""));
+            return m;
+        }
+
+        public static List<BenchMetric> Cpi(CpiCheck s)
+        {
+            List<BenchMetric> m = new List<BenchMetric>();
+            if (s == null || !s.Valid) return m;
+            m.Add(new BenchMetric("measured CPI", s.MeasuredCpi, "CPI"));
+            m.Add(new BenchMetric("error", s.ErrorPercent, "%"));
+            m.Add(new BenchMetric("counts along axis", s.CountsAlongAxis, "counts"));
+            m.Add(new BenchMetric("configured DPI", s.NominalDpi, "DPI"));
+            return m;
+        }
+
+        public static List<BenchMetric> Tail(TailStats s)
+        {
+            List<BenchMetric> m = new List<BenchMetric>();
+            if (s == null || !s.Valid) return m;
+            m.Add(new BenchMetric("flicks", s.Flicks, ""));
+            m.Add(new BenchMetric("median tail reports", s.MedianTailReports, "reports"));
+            m.Add(new BenchMetric("median tail ms", s.MedianTailMs, "ms"));
+            return m;
+        }
+
+        public static List<BenchMetric> Click(ClickStats s)
+        {
+            List<BenchMetric> m = new List<BenchMetric>();
+            if (s == null || !s.Valid) return m;
+            m.Add(new BenchMetric("presses", s.Presses, ""));
+            m.Add(new BenchMetric("shortest press", s.MinPressMs, "ms"));
+            m.Add(new BenchMetric("median press", s.MedianPressMs, "ms"));
+            m.Add(new BenchMetric("chatter suspects", s.ChatterSuspects, ""));
+            return m;
+        }
+
+        // Median across the usable runs of each condition. Excluded and invalid runs don't count.
+        public static List<BenchMetric> Ab(AbReport r)
+        {
+            List<BenchMetric> m = new List<BenchMetric>();
+            if (r == null) return m;
+            for (int cond = 0; cond < 2; cond++)
+            {
+                string p = cond == 0 ? "A " : "B ";
+                List<double> rate = new List<double>(), p99 = new List<double>(), max = new List<double>(),
+                    stalls = new List<double>(), missed = new List<double>(), onTime = new List<double>();
+                foreach (AbRun run in r.Runs)
+                {
+                    if (run.Condition != cond || run.Excluded || run.Stats == null || !run.Stats.Valid) continue;
+                    rate.Add(run.Stats.ReportsPerSecond);
+                    p99.Add(run.Stats.P99Us);
+                    max.Add(run.Stats.MaxUs);
+                    stalls.Add(run.Stats.Stalls);
+                    missed.Add(run.Stats.MissedSlots);
+                    onTime.Add(run.Stats.Share1x * 100.0);
+                }
+                if (rate.Count == 0) continue;
+                m.Add(new BenchMetric(p + "reports per second", CaptureMath.Median(rate), "/s"));
+                m.Add(new BenchMetric(p + "p99 interval", CaptureMath.Median(p99), "us"));
+                m.Add(new BenchMetric(p + "max interval", CaptureMath.Median(max), "us"));
+                m.Add(new BenchMetric(p + "stalls", CaptureMath.Median(stalls), "per run"));
+                m.Add(new BenchMetric(p + "missed slots", CaptureMath.Median(missed), "per run"));
+                m.Add(new BenchMetric(p + "on-time intervals", CaptureMath.Median(onTime), "%"));
+            }
+            return m;
+        }
+    }
+}

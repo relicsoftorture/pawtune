@@ -80,6 +80,7 @@ static class TestMain
         AppControllerTests.Run();
         GuardsTests.Run();
         BackupTests.Run();
+        BenchTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
