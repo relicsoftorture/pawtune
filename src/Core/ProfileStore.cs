@@ -21,14 +21,49 @@ namespace PawTune.Core
 
         static string PathFor(string dir, string name) { return System.IO.Path.Combine(dir, "profile-" + name + ".json"); }
 
+        public static string ToJson(SettingProfile p)
+        {
+            List<string> values = new List<string>();
+            foreach (SettingValue v in p.Values) values.Add(v.ToJson());
+            return Json.Obj("name", Json.Str(p.Name), "note", Json.Str(p.Note), "values", Json.Arr(values));
+        }
+
+        public static bool Exists(string dir, string name)
+        {
+            return IsValidName(name) && File.Exists(PathFor(dir, name));
+        }
+
+        // One parsed JSON profile object; `problem` says why not when it returns false. Names are validated here,
+        // so nothing parsed from a file or a backup can ever name a path.
+        public static bool TryParseProfile(object parsed, out SettingProfile profile, out string problem)
+        {
+            profile = null;
+            Dictionary<string, object> o = parsed as Dictionary<string, object>;
+            object name, note, values;
+            if (o == null || !o.TryGetValue("name", out name) || !(name is string) || !IsValidName((string)name)) { problem = "missing or invalid name"; return false; }
+            if (!o.TryGetValue("values", out values) || !(values is List<object>)) { problem = "no values list"; return false; }
+            SettingProfile p = new SettingProfile();
+            p.Name = (string)name;
+            p.Note = o.TryGetValue("note", out note) ? note as string : null;
+            int i = 0;
+            foreach (object item in (List<object>)values)
+            {
+                SettingValue sv;
+                if (!SettingValue.TryFromJson(item, out sv)) { problem = "value " + i + " is not a writable setting"; return false; }
+                p.Values.Add(sv);
+                i++;
+            }
+            profile = p;
+            problem = null;
+            return true;
+        }
+
         public static bool TrySave(string dir, SettingProfile p, out string message)
         {
             if (p == null || !IsValidName(p.Name)) { message = "A profile name may use letters, digits, spaces, '-' and '_' (1 to 40 characters)."; return false; }
             try
             {
-                List<string> values = new List<string>();
-                foreach (SettingValue v in p.Values) values.Add(v.ToJson());
-                AtomicFile.WriteAll(PathFor(dir, p.Name), Json.Obj("name", Json.Str(p.Name), "note", Json.Str(p.Note), "values", Json.Arr(values)) + "\n");
+                AtomicFile.WriteAll(PathFor(dir, p.Name), ToJson(p) + "\n");
                 message = "Profile saved: " + p.Name;
                 return true;
             }
@@ -50,23 +85,9 @@ namespace PawTune.Core
                 {
                     object v; string err;
                     if (!JsonParse.TryParse(File.ReadAllText(file), out v, out err)) { problems.Add(label + ": not valid JSON (" + err + ")"); continue; }
-                    Dictionary<string, object> o = v as Dictionary<string, object>;
-                    object name, note, values;
-                    if (o == null || !o.TryGetValue("name", out name) || !(name is string) || !IsValidName((string)name)) { problems.Add(label + ": missing or invalid name"); continue; }
-                    if (!o.TryGetValue("values", out values) || !(values is List<object>)) { problems.Add(label + ": no values list"); continue; }
-                    SettingProfile p = new SettingProfile();
-                    p.Name = (string)name;
-                    p.Note = o.TryGetValue("note", out note) ? note as string : null;
-                    bool ok = true;
-                    int i = 0;
-                    foreach (object item in (List<object>)values)
-                    {
-                        SettingValue sv;
-                        if (!SettingValue.TryFromJson(item, out sv)) { problems.Add(label + ": value " + i + " is not a writable setting"); ok = false; break; }
-                        p.Values.Add(sv);
-                        i++;
-                    }
-                    if (ok) list.Add(p);
+                    SettingProfile p; string why;
+                    if (TryParseProfile(v, out p, out why)) list.Add(p);
+                    else problems.Add(label + ": " + why);
                 }
                 catch (System.Exception e) { problems.Add(label + ": " + e.Message); }
             }

@@ -79,6 +79,7 @@ static class TestMain
         AbRunnerTests.Run();
         AppControllerTests.Run();
         GuardsTests.Run();
+        BackupTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }

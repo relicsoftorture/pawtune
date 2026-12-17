@@ -27,6 +27,15 @@ namespace PawTune.Core
         }
     }
 
+    // What Restore stock would change, worked out without writing anything.
+    public sealed class RestorePreview
+    {
+        public List<SettingValue> Plan = new List<SettingValue>();
+        public List<string> Skipped = new List<string>();
+        public string Error;       // why no preview is possible; null when Plan is valid (it may be empty)
+        public string StockPath;
+    }
+
     public interface IDeviceProvider
     {
         List<DeviceEntry> Detect();
@@ -259,6 +268,27 @@ namespace PawTune.Core
                 Status = r.Message;
                 return r;
             }, delegate(string why) { return Failed(why); });
+        }
+
+        // Reads the mouse and compares it with the stock snapshot; sends nothing but reads.
+        public RestorePreview PreviewRestore()
+        {
+            return Op<RestorePreview>(delegate
+            {
+                RestorePreview p = new RestorePreview();
+                if (pipe == null) { p.Error = "Not connected to a mouse."; return p; }
+                p.StockPath = StockStore.PathFor(paths.StockDir, Current.Role, Firmware);
+                IncaSnapshot stock; string err;
+                if (!StockSaved || !StockRestore.TryLoad(paths.StockDir, Current.Role, Firmware, out stock, out err))
+                {
+                    StockRestore.TryLoad(paths.StockDir, Current.Role, Firmware, out stock, out err);
+                    p.Error = err ?? "No stock snapshot is saved for this connection.";
+                    return p;
+                }
+                IncaSnapshot now = IncaReader.ReadAll(client, Current.Role, false);
+                p.Plan = StockRestore.Plan(stock, now, out p.Skipped);
+                return p;
+            }, delegate(string why) { RestorePreview p = new RestorePreview(); p.Error = why; return p; });
         }
 
         public List<ApplyResult> RestoreStock()
