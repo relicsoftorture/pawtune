@@ -5,7 +5,7 @@ The Probe is a **read-only** console tool. It finds your INCA, reads every setti
 ## 1. Get it
 
 1. Open the repository on GitHub, then **Actions**, then **Build (Windows csc C# 5 + Mono)**.
-2. Open the newest green run for the branch you want (for now `claude/m0-m1-probe`).
+2. Open the newest green run for `main` (until the M0–M1 pull request is merged: branch `claude/m0-m1-probe`).
 3. Under **Artifacts**, download **PawTune-Probe** and unzip it.
 
 It needs no install. .NET Framework 4.8 ships with Windows 11. The exe is unsigned, so SmartScreen may warn you: choose **More info**, then **Run anyway**.

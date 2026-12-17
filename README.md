@@ -8,7 +8,7 @@ PawTune works *with* LAMZU's stock firmware. It talks to the mouse over the same
 
 | Milestone | What | State |
 |---|---|---|
-| M0 | Repo, CI, research | done on branch `claude/m0-m1-probe` |
+| M0 | Repo, CI, research | done |
 | M1 | **PawTune Probe**: read-only detection, settings read-out, 8K polling baseline | built and tested against the published INCA capture; **not yet verified on a real INCA** |
 | M2 | Verified configuration (write + read-back + stock restore) | planned |
 | M3 | Benchmark suite | planned |
