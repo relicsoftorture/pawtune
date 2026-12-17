@@ -15,6 +15,7 @@ namespace PawTune.App
         readonly PText abFlagNote, abEstimate, abLock, abProgress, abHead, abLines, abDelta;
         readonly PButton abRun, abCancel;
         readonly FillList abRuns;
+        readonly PText abRunsNote;
         BenchHost abHost;
         string abSig = "";
 
@@ -77,9 +78,10 @@ namespace PawTune.App
             ab.Add(r3);
             abProgress = ab.Add(new PText("", TextKind.Muted));
             abHead = ab.Add(new PText("", TextKind.Bold));
-            abRuns = new FillList(Theme.S(210), new string[] { "Run", "Condition", "Reports/s", "p99 interval (us)", "Max interval (us)", "Stalls", "Missed slots", "Note" },
-                new int[] { 6, 14, 12, 14, 14, 8, 10, 22 });
+            abRuns = new FillList(Theme.S(210), new string[] { "Run", "Condition", "Reports/s", "p99 interval (us)", "Max interval (us)", "Stalls", "Missed slots", "Pauses", "Note" },
+                new int[] { 7, 13, 11, 13, 13, 7, 9, 7, 20 });
             ab.Add(abRuns);
+            abRunsNote = ab.Add(new PText("Reports/s, max interval, stalls and missed slots leave out pauses (gaps over 100 ms) in your movement. A run that was repeated shows as \"2nd try\".", TextKind.Muted));
             abLines = ab.Add(new PText("", TextKind.Body));
             abDelta = ab.Add(new PText("", TextKind.Muted));
             AddCard(ab);
@@ -282,7 +284,7 @@ namespace PawTune.App
 
         void ClearAbResults()
         {
-            abHead.Visible = false; abLines.Visible = false; abDelta.Visible = false; abRuns.Items.Clear(); abRuns.Visible = false;
+            abHead.Visible = false; abLines.Visible = false; abDelta.Visible = false; abRuns.Items.Clear(); abRuns.Visible = false; abRunsNote.Visible = false;
         }
 
         void ShowAb(AbReport rep, BenchOutcome o, string delta)
@@ -297,20 +299,22 @@ namespace PawTune.App
             abRuns.Items.Clear();
             foreach (AbRun run in rep.Runs)
             {
-                ListViewItem it = new ListViewItem((run.Index + 1).ToString());
+                ListViewItem it = new ListViewItem((run.Index + 1) + (run.Attempt > 1 ? " (2nd try)" : ""));
                 it.SubItems.Add(run.Name ?? "");
                 bool ok = run.Stats != null && run.Stats.Valid;
-                it.SubItems.Add(ok ? BenchStore.Num(run.Stats.ReportsPerSecond) : "-");
+                it.SubItems.Add(ok ? BenchStore.Num(run.Stats.ActiveReportsPerSecond) : "-");
                 it.SubItems.Add(ok ? BenchStore.Num(run.Stats.P99Us) : "-");
-                it.SubItems.Add(ok ? BenchStore.Num(run.Stats.MaxUs) : "-");
-                it.SubItems.Add(ok ? run.Stats.Stalls.ToString() : "-");
-                it.SubItems.Add(ok ? run.Stats.MissedSlots.ToString() : "-");
+                it.SubItems.Add(ok ? BenchStore.Num(run.Stats.ActiveMaxUs) : "-");
+                it.SubItems.Add(ok ? run.Stats.ActiveStalls.ToString() : "-");
+                it.SubItems.Add(ok ? run.Stats.ActiveMissedSlots.ToString() : "-");
+                it.SubItems.Add(ok ? run.Stats.Pauses.ToString() : "-");
                 it.SubItems.Add(run.Excluded ? "excluded: " + run.ExcludedReason : (run.Applied != null ? "apply failed" : ""));
                 if (run.Excluded || run.Applied != null) it.ForeColor = Theme.AmberFg;
                 abRuns.Items.Add(it);
             }
             abRuns.EndUpdate();
             abRuns.Visible = rep.Runs.Count > 0;
+            abRunsNote.Visible = rep.Runs.Count > 0;
             List<string> lines = new List<string>();
             if (o != null && o.Valid) lines.AddRange(o.Lines);
             else { lines.Add(rep.RestoreMessage ?? ""); lines.Add(rep.Disclaimer); }

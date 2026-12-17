@@ -35,6 +35,7 @@ namespace PawTune.Core
     public sealed class AbRun
     {
         public int Index, Condition;      // Condition: 0 = A, 1 = B
+        public int Attempt = 1;           // 2 = the run was repeated because the first attempt could not be used
         public string Name;
         public PollingStats Stats;        // null when the run never happened
         public ApplyResult Applied;       // the apply that failed, or null
@@ -91,56 +92,70 @@ namespace PawTune.Core
             int current = -1;
             try
             {
-                for (int i = 0; i < schedule.Length; i++)
+                int retriesLeft = Math.Max(1, pairs);      // across the whole test, so a bad session can't double its length
+                bool stop = false;
+                for (int i = 0; i < schedule.Length && !stop; i++)
                 {
                     if (host.Cancelled) { report.Stopped = "Cancelled after " + i + " of " + schedule.Length + " runs."; break; }
                     Condition cond = schedule[i] == 0 ? a : b;
-                    AbRun run = new AbRun();
-                    run.Index = i; run.Condition = schedule[i]; run.Name = cond.Name;
-                    host.Progress("Run " + (i + 1) + " of " + schedule.Length + ": " + cond.Name);
 
                     if (current != schedule[i])
                     {
+                        host.Progress("Run " + (i + 1) + " of " + schedule.Length + ": " + cond.Name);
+                        AbRun first = NewRun(i, schedule[i], cond, 1);
                         ApplyResult bad = ApplyCondition(pipe, cond, state);
                         if (bad != null)
                         {
-                            run.Applied = bad;
-                            report.Runs.Add(run);
+                            first.Applied = bad;
+                            report.Runs.Add(first);
                             report.Stopped = "Stopped: " + bad.Setting + " was not applied (" + bad.Status + "). " + bad.Message;
                             break;
                         }
                         current = schedule[i];
                     }
-                    host.Settle(1000);
 
-                    int hz = ReadNominalHz(client, role);
-                    if (hz <= 0)
+                    // A run that lost focus, came back invalid or barely moved is run once more (the condition stays
+                    // applied). A failed apply, an unreadable rate or a failed capture stops the test instead.
+                    for (int attempt = 1; attempt <= 2; attempt++)
                     {
-                        run.Excluded = true;
-                        run.ExcludedReason = "the polling rate could not be read back from the mouse";
+                        if (attempt == 2 && host.Cancelled) { report.Stopped = "Cancelled after " + i + " of " + schedule.Length + " runs."; stop = true; break; }
+                        AbRun run = NewRun(i, schedule[i], cond, attempt);
+                        host.Progress("Run " + (i + 1) + " of " + schedule.Length + (attempt == 2 ? " (repeating: the first try could not be used)" : "") + ": " + cond.Name);
+                        host.Settle(1000);
+
+                        int hz = ReadNominalHz(client, role);
+                        if (hz <= 0)
+                        {
+                            run.Excluded = true;
+                            run.ExcludedReason = "the polling rate could not be read back from the mouse";
+                            report.Runs.Add(run);
+                            report.Stopped = "Stopped: the polling rate could not be read back before run " + (i + 1) + ".";
+                            stop = true;
+                            break;
+                        }
+                        run.NominalHz = hz;
+                        RawCapture cap = host.Capture(seconds);
+                        if (cap == null)
+                        {
+                            run.Excluded = true;
+                            run.ExcludedReason = "the capture failed";
+                            report.Runs.Add(run);
+                            report.Stopped = "Stopped: the capture failed on run " + (i + 1) + ".";
+                            stop = true;
+                            break;
+                        }
+                        run.Stats = PollingStats.Compute(cap, hz);
+                        if (cap.FocusLost) { run.Excluded = true; run.ExcludedReason = "the capture window lost focus"; }
+                        else if (!run.Stats.Valid) { run.Excluded = true; run.ExcludedReason = run.Stats.InvalidReason; }
+                        else if (!run.Stats.EnoughMotion)
+                        {
+                            run.Excluded = true;
+                            run.ExcludedReason = "the mouse moved for only " + Math.Round(run.Stats.ActiveShare * 100) + "% of the capture window; keep moving it the whole time";
+                        }
                         report.Runs.Add(run);
-                        report.Stopped = "Stopped: the polling rate could not be read back before run " + (i + 1) + ".";
-                        break;
+                        if (!run.Excluded || attempt == 2 || retriesLeft <= 0) break;
+                        retriesLeft--;
                     }
-                    run.NominalHz = hz;
-                    RawCapture cap = host.Capture(seconds);
-                    if (cap == null)
-                    {
-                        run.Excluded = true;
-                        run.ExcludedReason = "the capture failed";
-                        report.Runs.Add(run);
-                        report.Stopped = "Stopped: the capture failed on run " + (i + 1) + ".";
-                        break;
-                    }
-                    run.Stats = PollingStats.Compute(cap, hz);
-                    if (cap.FocusLost) { run.Excluded = true; run.ExcludedReason = "the capture window lost focus"; }
-                    else if (!run.Stats.Valid) { run.Excluded = true; run.ExcludedReason = run.Stats.InvalidReason; }
-                    else if (!run.Stats.EnoughMotion)
-                    {
-                        run.Excluded = true;
-                        run.ExcludedReason = "the mouse moved for only " + Math.Round(run.Stats.ActiveShare * 100) + "% of the capture window; keep moving it the whole time";
-                    }
-                    report.Runs.Add(run);
                 }
             }
             finally
@@ -197,6 +212,13 @@ namespace PawTune.Core
             if (v == null || v.Data.Length < 1) return 0;
             int? hz = IncaDecode.PollingHz(v.Data[0]);
             return hz.HasValue ? hz.Value : 0;
+        }
+
+        static AbRun NewRun(int index, int condition, Condition cond, int attempt)
+        {
+            AbRun run = new AbRun();
+            run.Index = index; run.Condition = condition; run.Name = cond.Name; run.Attempt = attempt;
+            return run;
         }
 
         static bool Same(byte[] x, byte[] y)

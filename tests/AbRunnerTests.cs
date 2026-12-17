@@ -24,6 +24,10 @@ static class AbRunnerTests
         Verdicts_DifferentRates_JudgeEvennessNotTheRate();
         Pauses_DoNotCreateADifference();
         Pauses_RunThatBarelyMoved_IsExcluded();
+        Retry_OneLostRun_IsRunAgainAndTheVerdictStands();
+        Retry_FailsTwice_StaysExcludedWithoutAThirdTry();
+        Retry_IsCapped();
+        Retry_NotForAFailedCapture();
     }
 
     // Synthesizes a capture from the simulated mouse's current polling code, so the benchmark sees
@@ -33,6 +37,7 @@ static class AbRunnerTests
         public SimulatedInca Sim;
         public int Captures, Settles, CancelAfter = -1;
         public readonly HashSet<int> FocusLostOn = new HashSet<int>();
+        public readonly HashSet<int> FailOn = new HashSet<int>();     // capture indexes that return null
         // capture index -> microseconds of stillness inserted in the middle (the person stopped moving)
         public readonly Dictionary<int, long> PauseUsOn = new Dictionary<int, long>();
         public bool LinkDownWhenCancelled;
@@ -51,6 +56,7 @@ static class AbRunnerTests
         public RawCapture Capture(int seconds)
         {
             int index = Captures++;
+            if (FailOn.Contains(index)) return null;
             int? hz = IncaDecode.PollingHz(Sim.Get(Setting.PollingRate)[1]);
             RawCapture c = new RawCapture();
             c.TicksPerSecond = 1000000;
@@ -201,10 +207,12 @@ static class AbRunnerTests
         Rig r = PollingRig();
         r.Host.FocusLostOn.Add(3);
         AbReport rep = r.Go(Hz(r.Sim.Role, 8000), Hz(r.Sim.Role, 2000), 2);
-        T.Eq(6, rep.Runs.Count, "focus: every run is listed");
+        T.Eq(7, rep.Runs.Count, "focus: every attempt is listed, the retry too");
         T.Ok(rep.Runs[3].Excluded, "focus: the run that lost focus is excluded");
         T.Ok(rep.Runs[3].ExcludedReason != null && rep.Runs[3].ExcludedReason.Contains("focus"), "focus: reason names focus: " + rep.Runs[3].ExcludedReason);
-        T.Ok(!rep.Runs[2].Excluded && !rep.Runs[4].Excluded, "focus: its neighbours are kept");
+        T.Ok(!rep.Runs[2].Excluded && !rep.Runs[4].Excluded && !rep.Runs[5].Excluded, "focus: its neighbours and the retry are kept");
+        T.Eq(3, rep.Runs[4].Index, "focus: the retry has the same slot");
+        T.Eq(2, rep.Runs[4].Attempt, "focus: and is the second attempt");
         T.Ok(rep.Verdicts.Count > 0, "focus: a verdict is still produced from the valid runs");
     }
 
@@ -290,6 +298,58 @@ static class AbRunnerTests
         T.Ok(rep.Runs[3].Excluded, "thin run: excluded");
         T.Ok(rep.Runs[3].ExcludedReason != null && rep.Runs[3].ExcludedReason.Contains("moved"), "thin run: reason: " + rep.Runs[3].ExcludedReason);
         T.Ok(!rep.Runs[2].Excluded && !rep.Runs[4].Excluded, "thin run: its neighbours are kept");
+        T.Eq(2, rep.Runs[4].Attempt, "thin run: and the next capture is its retry");
+    }
+
+    // Your B condition ended with one usable run because one capture lost focus. It is run once more.
+    static void Retry_OneLostRun_IsRunAgainAndTheVerdictStands()
+    {
+        Rig r = PollingRig();
+        r.Host.FocusLostOn.Add(4);                                   // the first B run after the A/A pair
+        AbReport rep = r.Go(Hz(r.Sim.Role, 4000), Hz(r.Sim.Role, 4000), 2);
+        T.Eq(7, rep.Runs.Count, "retry: one extra attempt");
+        T.Ok(rep.Runs[4].Excluded && !rep.Runs[5].Excluded, "retry: the first attempt is excluded, the second kept");
+        int b = 0;
+        foreach (AbRun x in rep.Runs) if (x.Condition == 1 && !x.Excluded) b++;
+        T.Eq(2, b, "retry: B has its two valid runs");
+        foreach (string v in rep.Verdicts)
+            T.Ok(!v.Contains("not enough valid runs"), "retry: a verdict is produced: " + v);
+        T.Eq(1, rep.Runs[0].Attempt, "retry: a first attempt is attempt 1");
+        T.Ok(rep.Restored, "retry: restored: " + rep.RestoreMessage);
+    }
+
+    static void Retry_FailsTwice_StaysExcludedWithoutAThirdTry()
+    {
+        Rig r = PollingRig();
+        r.Host.FocusLostOn.Add(3);
+        r.Host.FocusLostOn.Add(4);
+        AbReport rep = r.Go(Hz(r.Sim.Role, 4000), Hz(r.Sim.Role, 4000), 2);
+        T.Eq(7, rep.Runs.Count, "retry twice: two attempts for the slot, no third");
+        T.Ok(rep.Runs[3].Excluded && rep.Runs[4].Excluded, "retry twice: both excluded and listed");
+        T.Ok(!rep.Runs[5].Excluded, "retry twice: the next slot goes on");
+        T.Eq(4, rep.Runs[5].Index, "retry twice: the next slot is next");
+    }
+
+    // A bad session (window never in front) must not run every slot twice for ever.
+    static void Retry_IsCapped()
+    {
+        Rig r = PollingRig();
+        for (int i = 0; i < 40; i++) r.Host.FocusLostOn.Add(i);
+        AbReport rep = r.Go(Hz(r.Sim.Role, 4000), Hz(r.Sim.Role, 4000), 2);
+        T.Eq(8, rep.Runs.Count, "cap: 6 slots plus at most 2 retries (one per pair)");
+        T.Ok(rep.Stopped == null, "cap: the schedule still finishes: " + rep.Stopped);
+        foreach (string v in rep.Verdicts) T.Ok(v.Contains("not enough valid runs"), "cap: and says there is nothing to compare: " + v);
+    }
+
+    // A capture that failed (not one that lost focus) stops the test; it is not retried.
+    static void Retry_NotForAFailedCapture()
+    {
+        Rig r = PollingRig();
+        r.Host.FailOn.Add(3);
+        AbReport rep = r.Go(Hz(r.Sim.Role, 4000), Hz(r.Sim.Role, 4000), 2);
+        T.Eq(4, rep.Runs.Count, "failed capture: no retry, the test stops");
+        T.Ok(rep.Stopped != null && rep.Stopped.Contains("capture failed"), "failed capture: " + rep.Stopped);
+        T.Ok(rep.Restored, "failed capture: restored");
     }
 
     static void Differs_ShiftWithinAaNoise_IsNotADifference()
