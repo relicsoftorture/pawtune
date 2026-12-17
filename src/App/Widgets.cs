@@ -573,6 +573,16 @@ namespace PawTune.App
             return n;
         }
 
+        public static TextBox Edit(int width, int maxLength)
+        {
+            TextBox t = new TextBox();
+            t.Font = Theme.Body;
+            t.Width = width;
+            t.MaxLength = maxLength;
+            t.BorderStyle = BorderStyle.FixedSingle;
+            return t;
+        }
+
         public static Panel Spacer(int height) { Panel p = new Panel(); p.Height = height; p.BackColor = Theme.Card; return p; }
 
         public static Color ColorOf(TextKind k)

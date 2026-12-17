@@ -40,6 +40,7 @@ namespace PawTune.App
             UiContext ctx = BuildContext(demo);
             MainForm form = new MainForm(ctx);
             if (!size.IsEmpty) { form.ClientSize = size; }
+            if (demo) SeedDemoProfiles(ctx);
             if (demo && unlock) UnlockDemo(ctx);
 
             if (selftest) return SelfTest(ctx, form);
@@ -81,6 +82,24 @@ namespace PawTune.App
             marshal.CreateControl();
             ctx.Runner = new UiRunner(marshal);
             return ctx;
+        }
+
+        // Two example profiles so the Profiles page has something to show in the demo.
+        static void SeedDemoProfiles(UiContext ctx)
+        {
+            string msg;
+            SettingProfile a = new SettingProfile();
+            a.Name = "Desk 1000 Hz"; a.Note = "Example profile (demo).";
+            a.Values.Add(SettingValue.PollingHz(DeviceRole.Receiver8K, 1000));
+            a.Values.Add(SettingValue.DebounceMs(4));
+            a.Values.Add(SettingValue.Flag(Setting.MotionSync, true));
+            ProfileStore.TrySave(ctx.Paths.Profiles, a, out msg);
+            SettingProfile b = new SettingProfile();
+            b.Name = "Wireless 8K"; b.Note = "Example profile (demo).";
+            b.Values.Add(SettingValue.PollingHz(DeviceRole.Receiver8K, 8000));
+            b.Values.Add(SettingValue.DebounceMs(2));
+            b.Values.Add(SettingValue.Dpi(new int[] { 800, 1600, 3200 }));
+            ProfileStore.TrySave(ctx.Paths.Profiles, b, out msg);
         }
 
         static void UnlockDemo(UiContext ctx)
