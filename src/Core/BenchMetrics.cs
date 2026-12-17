@@ -54,11 +54,12 @@ namespace PawTune.Core
         {
             List<BenchMetric> m = new List<BenchMetric>();
             if (s == null || !s.Valid) return m;
-            m.Add(new BenchMetric("reports per second", s.ReportsPerSecond, "/s"));
+            m.Add(new BenchMetric("reports per second", s.ActiveReportsPerSecond, "/s"));
             m.Add(new BenchMetric("on-time intervals", s.Share1x * 100.0, "%"));
             m.Add(new BenchMetric("p99 vs nominal", s.NominalUs > 0 ? s.P99Us / s.NominalUs : 0.0, "x"));
-            m.Add(new BenchMetric("stalls", s.Stalls, ""));
-            m.Add(new BenchMetric("missed slots", s.MissedSlots, ""));
+            m.Add(new BenchMetric("stalls", s.ActiveStalls, ""));
+            m.Add(new BenchMetric("missed slots", s.ActiveMissedSlots, ""));
+            m.Add(new BenchMetric("pauses over 100 ms", s.Pauses, ""));
             return m;
         }
 
@@ -75,12 +76,12 @@ namespace PawTune.Core
                 foreach (AbRun run in r.Runs)
                 {
                     if (run.Condition != cond || run.Excluded || run.Stats == null || !run.Stats.Valid) continue;
-                    rate.Add(run.Stats.ReportsPerSecond);
+                    rate.Add(run.Stats.ActiveReportsPerSecond);
                     p99.Add(run.Stats.P99Us);
                     p99x.Add(run.Stats.NominalUs > 0 ? run.Stats.P99Us / run.Stats.NominalUs : 0.0);
-                    max.Add(run.Stats.MaxUs);
-                    stalls.Add(run.Stats.Stalls);
-                    missed.Add(run.Stats.MissedSlots);
+                    max.Add(run.Stats.ActiveMaxUs);
+                    stalls.Add(run.Stats.ActiveStalls);
+                    missed.Add(run.Stats.ActiveMissedSlots);
                     onTime.Add(run.Stats.Share1x * 100.0);
                 }
                 if (rate.Count == 0) continue;

@@ -21,6 +21,12 @@ static class PollingStatsTests
         ToJson_UsesInvariantNumbers();
         Compute_UnknownNominal_StillReportsRate();
         Compute_1kJitter_IsNotAStall();
+        Pauses_AreSeparatedFromStalls();
+        Pauses_ThresholdIs100ms();
+        Pauses_NoPauses_ActiveEqualsRaw();
+        Pauses_EnoughMotion_UsesTheWindow();
+        Pauses_AllGaps_NoDivisionByZero();
+        Pauses_ToJson_KeepsRawAndAddsActive();
     }
 
     // Builds a capture from tick intervals (first tick at 0).
@@ -176,5 +182,93 @@ static class PollingStatsTests
         T.Eq(0, s.Stalls, "1k jitter: no stalls");
         PollingStats g = PollingStats.Compute(Capture(Repeat(10000, 10)), 500);
         T.Eq(0, g.Stalls, "500 Hz on time: no stalls");
+    }
+
+    // 1 kHz capture: 2000 on-time intervals, one gap, 2000 more. Ticks are 0.1 us.
+    static List<long> WithGap(long gapTicks)
+    {
+        List<long> iv = Repeat(10000, 2000);
+        iv.Add(gapTicks);
+        iv.AddRange(Repeat(10000, 2000));
+        return iv;
+    }
+
+    // A person who stops moving for 3 s is not a polling stall: the raw figures keep counting it, the
+    // active figures do not.
+    static void Pauses_AreSeparatedFromStalls()
+    {
+        PollingStats s = PollingStats.Compute(Capture(WithGap(30000000)), 1000);
+        T.Eq(1, s.Stalls, "pause: raw stalls still count the gap");
+        T.Eq(3000000.0, s.MaxUs, "pause: raw max interval still the gap");
+        T.Ok(s.ReportsPerSecond < 600, "pause: raw reports/s is dragged down by the gap: " + s.ReportsPerSecond);
+        T.Eq(1, s.Pauses, "pause: one pause");
+        T.Ok(Math.Abs(s.PausedSeconds - 3.0) < 1e-9, "pause: paused seconds " + s.PausedSeconds);
+        T.Ok(Math.Abs(s.ActiveSeconds - 4.0) < 1e-9, "pause: active seconds " + s.ActiveSeconds);
+        T.Ok(Math.Abs(s.ActiveReportsPerSecond - 1000.0) < 0.01, "pause: active reports/s " + s.ActiveReportsPerSecond);
+        T.Eq(0, s.ActiveStalls, "pause: no active stalls");
+        T.Eq(1000.0, s.ActiveMaxUs, "pause: active max interval");
+        T.Eq(0L, s.ActiveMissedSlots, "pause: no active missed slots");
+        T.Ok(s.Valid, "pause: the run is still valid");
+    }
+
+    // 100 ms is the line: 99 ms is a real stall, 101 ms is a pause.
+    static void Pauses_ThresholdIs100ms()
+    {
+        PollingStats under = PollingStats.Compute(Capture(WithGap(990000)), 1000);
+        T.Eq(0, under.Pauses, "threshold: 99 ms is not a pause");
+        T.Eq(1, under.ActiveStalls, "threshold: 99 ms is an active stall");
+        PollingStats over = PollingStats.Compute(Capture(WithGap(1010000)), 1000);
+        T.Eq(1, over.Pauses, "threshold: 101 ms is a pause");
+        T.Eq(0, over.ActiveStalls, "threshold: 101 ms is not an active stall");
+    }
+
+    static void Pauses_NoPauses_ActiveEqualsRaw()
+    {
+        PollingStats s = PollingStats.Compute(Capture(Repeat(1250, 8000)), 8000);
+        T.Eq(0, s.Pauses, "no pauses: none");
+        T.Eq(0.0, s.PausedSeconds, "no pauses: paused seconds");
+        T.Ok(Math.Abs(s.ActiveSeconds - s.Seconds) < 1e-9, "no pauses: active seconds equal seconds");
+        T.Ok(Math.Abs(s.ActiveReportsPerSecond - s.ReportsPerSecond) < 1e-9, "no pauses: active rate equals raw");
+        T.Eq(s.Stalls, s.ActiveStalls, "no pauses: active stalls equal raw");
+        T.Eq(s.MaxUs, s.ActiveMaxUs, "no pauses: active max equals raw");
+        T.Eq(s.MissedSlots, s.ActiveMissedSlots, "no pauses: active missed equals raw");
+    }
+
+    // Moving for under half the capture window makes a run too thin to compare.
+    static void Pauses_EnoughMotion_UsesTheWindow()
+    {
+        RawCapture c = Capture(WithGap(30000000));     // 4 s moving, 3 s still
+        c.WindowSeconds = 10.0;
+        PollingStats s = PollingStats.Compute(c, 1000);
+        T.Ok(Math.Abs(s.ActiveShare - 0.4) < 1e-9, "motion: share of a 10 s window " + s.ActiveShare);
+        T.Ok(!s.EnoughMotion, "motion: 40% is not enough");
+        c.WindowSeconds = 7.0;
+        s = PollingStats.Compute(c, 1000);
+        T.Ok(s.EnoughMotion, "motion: 57% is enough (share " + s.ActiveShare + ")");
+        c.WindowSeconds = 0.0;                          // unknown: the first-to-last span is the window
+        s = PollingStats.Compute(c, 1000);
+        T.Ok(Math.Abs(s.ActiveShare - 4.0 / 7.0) < 1e-9, "motion: unknown window uses the captured span " + s.ActiveShare);
+        c.WindowSeconds = 2.0;                          // shorter than the span (clock skew): never above 1
+        s = PollingStats.Compute(c, 1000);
+        T.Ok(s.ActiveShare <= 1.0, "motion: share never above 1: " + s.ActiveShare);
+    }
+
+    static void Pauses_AllGaps_NoDivisionByZero()
+    {
+        PollingStats s = PollingStats.Compute(Capture(new List<long> { 20000000, 20000000 }), 1000);
+        T.Eq(2, s.Pauses, "all gaps: both are pauses");
+        T.Eq(0.0, s.ActiveSeconds, "all gaps: no active time");
+        T.Eq(0.0, s.ActiveReportsPerSecond, "all gaps: active rate 0, not NaN");
+        T.Eq(0.0, s.ActiveMaxUs, "all gaps: active max 0");
+        T.Ok(!s.EnoughMotion, "all gaps: not enough motion");
+        T.Ok(s.Valid, "all gaps: raw validity unchanged");
+    }
+
+    static void Pauses_ToJson_KeepsRawAndAddsActive()
+    {
+        string j = PollingStats.Compute(Capture(WithGap(30000000)), 1000).ToJson();
+        T.Ok(j.Contains("\"stalls\":1") && j.Contains("\"maxUs\":3000000"), "json: raw keys unchanged: " + j);
+        T.Ok(j.Contains("\"pauses\":1") && j.Contains("\"pausedSeconds\":3") && j.Contains("\"activeSeconds\":4"), "json: pause keys: " + j);
+        T.Ok(j.Contains("\"activeReportsPerSecond\":1000") && j.Contains("\"activeStalls\":0") && j.Contains("\"activeMaxUs\":1000"), "json: active keys: " + j);
     }
 }

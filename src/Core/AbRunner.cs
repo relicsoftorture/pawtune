@@ -47,7 +47,7 @@ namespace PawTune.Core
     {
         public readonly List<AbRun> Runs = new List<AbRun>();
         public readonly List<string> Verdicts = new List<string>();
-        public string Disclaimer = "This compares how evenly input reports reach Windows (arrival times seen by this app). It does not measure click latency or motion latency: software cannot observe either, and a faster-looking report stream does not prove lower latency.";
+        public string Disclaimer = "This compares how evenly input reports reach Windows (arrival times seen by this app). It does not measure click latency or motion latency: software cannot observe either, and a faster-looking report stream does not prove lower latency. A gap over 100 ms counts as a pause in your movement and is left out of the rate and stall figures; a real USB hiccup that long would be left out too.";
         public string Stopped;          // null when every scheduled run completed
         public bool Restored;           // every touched setting is back at its value from before the run
         public string RestoreMessage;
@@ -135,6 +135,11 @@ namespace PawTune.Core
                     run.Stats = PollingStats.Compute(cap, hz);
                     if (cap.FocusLost) { run.Excluded = true; run.ExcludedReason = "the capture window lost focus"; }
                     else if (!run.Stats.Valid) { run.Excluded = true; run.ExcludedReason = run.Stats.InvalidReason; }
+                    else if (!run.Stats.EnoughMotion)
+                    {
+                        run.Excluded = true;
+                        run.ExcludedReason = "the mouse moved for only " + Math.Round(run.Stats.ActiveShare * 100) + "% of the capture window; keep moving it the whole time";
+                    }
                     report.Runs.Add(run);
                 }
             }
@@ -205,9 +210,9 @@ namespace PawTune.Core
 
         static void Verdicts(AbReport report)
         {
-            Metric rps = delegate(PollingStats s) { return s.ReportsPerSecond; };
+            Metric rps = delegate(PollingStats s) { return s.ActiveReportsPerSecond; };
             Metric p99 = delegate(PollingStats s) { return s.P99Us; };
-            Metric stalls = delegate(PollingStats s) { return s.Stalls; };
+            Metric stalls = delegate(PollingStats s) { return s.ActiveStalls; };
             int hzA = 0, hzB = 0;
             foreach (AbRun r in report.Runs)
             {

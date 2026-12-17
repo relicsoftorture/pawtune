@@ -25,6 +25,11 @@ namespace PawTune.Core
     public sealed class PollingStats
     {
         public const double StallUs = 1000.0;
+        // A gap longer than this is the person not moving the mouse, not the mouse failing to report: a mouse sends
+        // nothing at rest. INFERRED limit: a real USB hiccup longer than 100 ms would be counted as a pause too.
+        public const double PauseUs = 100000.0;
+        // A run needs the mouse moving for at least this share of the capture window to be worth comparing.
+        public const double MinActiveShare = 0.5;
 
         public int Reports;
         public double Seconds, ReportsPerSecond, NominalUs;
@@ -35,6 +40,14 @@ namespace PawTune.Core
         public double StallThresholdUs;
         public bool Valid;
         public string InvalidReason;
+
+        // The same figures with the pauses (gaps over PauseUs) taken out. The raw figures above are unchanged and
+        // keep counting pauses; these are what an A/B comparison should use.
+        public int Pauses;
+        public double PausedSeconds, ActiveSeconds, ActiveReportsPerSecond, ActiveMaxUs, ActiveShare;
+        public int ActiveStalls;
+        public long ActiveMissedSlots;
+        public bool EnoughMotion { get { return ActiveShare >= MinActiveShare; } }
 
         public static PollingStats Compute(RawCapture c, int nominalHz)
         {
@@ -69,6 +82,23 @@ namespace PawTune.Core
                 s.Share3xPlus = k3 / (double)n;
             }
             for (int i = 0; i < n; i++) if (us[i] > s.StallThresholdUs) s.Stalls++;
+
+            double pausedUs = 0, activeUs = 0;
+            int activeIntervals = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (us[i] > PauseUs) { s.Pauses++; pausedUs += us[i]; continue; }
+                activeIntervals++;
+                activeUs += us[i];
+                if (us[i] > s.StallThresholdUs) s.ActiveStalls++;
+                if (us[i] > s.ActiveMaxUs) s.ActiveMaxUs = us[i];
+                if (s.NominalUs > 0) s.ActiveMissedSlots += Math.Max(1L, (long)Math.Round(us[i] / s.NominalUs, MidpointRounding.AwayFromZero)) - 1;
+            }
+            s.PausedSeconds = pausedUs / 1e6;
+            s.ActiveSeconds = activeUs / 1e6;
+            s.ActiveReportsPerSecond = s.ActiveSeconds > 0 ? activeIntervals / s.ActiveSeconds : 0.0;
+            double window = c.WindowSeconds > s.Seconds ? c.WindowSeconds : s.Seconds;
+            s.ActiveShare = Math.Min(1.0, s.ActiveSeconds / window);
 
             Array.Sort(us);
             s.P50Us = Rank(us, 0.50);
@@ -109,6 +139,14 @@ namespace PawTune.Core
                 "missedSlots", MissedSlots.ToString(CultureInfo.InvariantCulture),
                 "stalls", Stalls.ToString(CultureInfo.InvariantCulture),
                 "stallThresholdUs", Num(StallThresholdUs),
+                "pauses", Pauses.ToString(CultureInfo.InvariantCulture),
+                "pausedSeconds", Num(PausedSeconds),
+                "activeSeconds", Num(ActiveSeconds),
+                "activeReportsPerSecond", Num(ActiveReportsPerSecond),
+                "activeStalls", ActiveStalls.ToString(CultureInfo.InvariantCulture),
+                "activeMaxUs", Num(ActiveMaxUs),
+                "activeMissedSlots", ActiveMissedSlots.ToString(CultureInfo.InvariantCulture),
+                "activeShare", Num(ActiveShare),
                 "valid", Valid ? "true" : "false",
                 "invalidReason", Json.Str(InvalidReason));
         }

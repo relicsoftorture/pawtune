@@ -22,6 +22,8 @@ static class AbRunnerTests
         Differs_ShiftWithinAaNoise_IsNotADifference();
         Report_HasDisclaimerAndDeliveryWording();
         Verdicts_DifferentRates_JudgeEvennessNotTheRate();
+        Pauses_DoNotCreateADifference();
+        Pauses_RunThatBarelyMoved_IsExcluded();
     }
 
     // Synthesizes a capture from the simulated mouse's current polling code, so the benchmark sees
@@ -31,6 +33,8 @@ static class AbRunnerTests
         public SimulatedInca Sim;
         public int Captures, Settles, CancelAfter = -1;
         public readonly HashSet<int> FocusLostOn = new HashSet<int>();
+        // capture index -> microseconds of stillness inserted in the middle (the person stopped moving)
+        public readonly Dictionary<int, long> PauseUsOn = new Dictionary<int, long>();
         public bool LinkDownWhenCancelled;
         public readonly List<string> Messages = new List<string>();
         public bool Cancelled
@@ -54,6 +58,8 @@ static class AbRunnerTests
             long step = 1000000L / hz.Value;
             c.Ticks = new long[n];
             for (int i = 0; i < n; i++) c.Ticks[i] = i * step;
+            long gap;
+            if (PauseUsOn.TryGetValue(index, out gap)) for (int i = n / 2; i < n; i++) c.Ticks[i] += gap;
             c.Count = n;
             c.WindowSeconds = seconds;
             c.FocusLost = FocusLostOn.Contains(index);
@@ -237,6 +243,7 @@ static class AbRunnerTests
         Rig r = PollingRig();
         AbReport rep = r.Go(Hz(r.Sim.Role, 8000), Hz(r.Sim.Role, 2000), 2);
         T.Ok(rep.Disclaimer.Contains("click") && rep.Disclaimer.Contains("motion") && rep.Disclaimer.Contains("not measure"), "disclaimer: " + rep.Disclaimer);
+        T.Ok(rep.Disclaimer.Contains("100 ms") && rep.Disclaimer.Contains("pause"), "disclaimer: says pauses are left out: " + rep.Disclaimer);
         T.Eq(4, rep.Verdicts.Count, "verdicts at different rates: reports/s (not compared), P99 vs nominal, on-time share, stalls");
         foreach (string v in rep.Verdicts) T.Ok(v.Contains("delivery to Windows"), "verdict wording: " + v);
     }
@@ -254,6 +261,35 @@ static class AbRunnerTests
         }
         T.Ok(p99 != null && p99.Contains("no difference"), "different rates: perfectly regular streams at 8000 and 2000 Hz have the same P99 relative to nominal: " + p99);
         T.Ok(onTime != null && onTime.Contains("no difference"), "different rates: both are always on time: " + onTime);
+    }
+
+    // The person pausing for 300 ms in every B run must not look like B delivering slower or stalling.
+    static void Pauses_DoNotCreateADifference()
+    {
+        Rig r = PollingRig();
+        r.Host.PauseUsOn[2] = 300000;
+        r.Host.PauseUsOn[4] = 300000;
+        AbReport rep = r.Go(Hz(r.Sim.Role, 4000), Hz(r.Sim.Role, 4000), 2);
+        T.Ok(!rep.Runs[2].Excluded && !rep.Runs[4].Excluded, "pauses: runs with a 300 ms pause are kept (70% moving)");
+        T.Ok(rep.Runs[2].Stats.ReportsPerSecond < 3500, "pauses: the raw rate is dragged down: " + rep.Runs[2].Stats.ReportsPerSecond);
+        T.Eq(3, rep.Verdicts.Count, "pauses: reports/s, P99, stalls");
+        foreach (string v in rep.Verdicts)
+            T.Ok(v.Contains("no difference"), "pauses: a pause is not a difference: " + v);
+        List<BenchMetric> m = BenchMetrics.Ab(rep);
+        double bRate = 0;
+        foreach (BenchMetric x in m) if (x.Name == "B reports per second") bRate = x.Value;
+        T.Ok(Math.Abs(bRate - 4000) < 1, "pauses: the saved B rate is the rate while moving: " + bRate);
+    }
+
+    // Moving for a third of the window is too thin to compare: the run is listed and excluded, with the reason.
+    static void Pauses_RunThatBarelyMoved_IsExcluded()
+    {
+        Rig r = PollingRig();
+        r.Host.PauseUsOn[3] = 2000000;
+        AbReport rep = r.Go(Hz(r.Sim.Role, 4000), Hz(r.Sim.Role, 4000), 2);
+        T.Ok(rep.Runs[3].Excluded, "thin run: excluded");
+        T.Ok(rep.Runs[3].ExcludedReason != null && rep.Runs[3].ExcludedReason.Contains("moved"), "thin run: reason: " + rep.Runs[3].ExcludedReason);
+        T.Ok(!rep.Runs[2].Excluded && !rep.Runs[4].Excluded, "thin run: its neighbours are kept");
     }
 
     static void Differs_ShiftWithinAaNoise_IsNotADifference()
