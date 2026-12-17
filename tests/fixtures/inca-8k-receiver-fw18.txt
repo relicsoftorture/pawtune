@@ -1,0 +1,19 @@
+# role: Receiver8K
+# source: OpenMouse-Project/mouse-protocol docs/lamzu-inca-testing.md @69cc6b9 (fw 0.0.0.18)
+# format: target page command = reply payload (hex). Replies are A1 with the header echoed.
+00 00 81 = 00 00 00 12 00 37 b0 00 10 00 00 00 00 00 00 00
+02 00 81 = 00 00 00 12 00 09
+02 00 83 = 00 64
+02 00 85 = 01
+02 00 87 = 01 00 3c
+02 00 88 = 01 00
+02 01 80 = 01 40
+02 01 81 = 01 05 01 90 01 90 07 d0 07 d0 06 40 06 40 0c 80 0c 80 19 00 19 00
+02 01 82 = 01 02
+02 01 84 = 01 00
+02 01 88 = 01 01
+02 01 89 = 01 00
+02 01 8a = 01 00
+02 01 8b = 01 00
+02 01 8d = 01 00
+02 01 93 = 01 00

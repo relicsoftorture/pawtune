@@ -64,6 +64,7 @@ static class TestMain
         IncaCommandsTests.Run();
         CompxClientTests.Run();
         IncaDecodeTests.Run();
+        IncaReaderTests.Run();
         Console.WriteLine(T.Passed + " passed, " + T.Failures + " failed");
         return T.Failures == 0 ? 0 : 1;
     }
