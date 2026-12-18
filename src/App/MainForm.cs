@@ -8,7 +8,7 @@ namespace PawTune.App
 {
     internal sealed class MainForm : Form
     {
-        public static readonly string[] PageNames = new string[] { "Device", "Tune", "Profiles", "Benchmark", "Diagnostics", "Safety", "Lab" };
+        public static readonly string[] PageNames = new string[] { "Latency", "Device", "Tune", "Profiles", "Benchmark", "Diagnostics", "Safety", "Lab" };
 
         readonly UiContext x;
         readonly PNav nav = new PNav();

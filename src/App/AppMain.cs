@@ -30,7 +30,7 @@ namespace PawTune.App
                 else if (a == "--render-dir" && i + 1 < args.Length) renderDir = args[++i];
                 else if (a == "--help" || a == "-h" || a == "/?")
                 {
-                    Console.WriteLine("PawTune [--demo] [--page Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock] [--autorun] [--quiet] [--render-dir DIR]");
+                    Console.WriteLine("PawTune [--demo] [--page Latency|Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock] [--autorun] [--quiet] [--render-dir DIR]");
                     Console.WriteLine("  --demo     use a simulated INCA; nothing is sent to a real mouse");
                     Console.WriteLine("  --unlock   (demo only) pre-accept the notice and run the angle-snapping self-test on the simulated mouse");
                     Console.WriteLine("  --autorun  (demo only, with --page Benchmark) run every benchmark once on synthetic data");
@@ -220,7 +220,7 @@ namespace PawTune.App
                     CheckBounds(p, MainForm.PageNames[i] + "@" + size.Width + "x" + size.Height, bad, true);
                 }
             }
-            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); LabSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
+            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); LatencySelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); LabSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
             InputsSelfTest(bad);
             DeviceChangeSelfTest(ctx, bad);
             CloseSelfTest(ctx, form, bad);
@@ -281,6 +281,42 @@ namespace PawTune.App
                 dp.ArrangeAll();
                 CheckBounds(dp, "Diagnostics(results)@" + size.Width + "x" + size.Height, bad, true);
             }
+        }
+
+        // Demo only, after BenchSelfTest has unlocked writes and passed the angle-snapping self-test: opening the
+        // Latency page must send nothing, and its Apply must send exactly one write through the gated pipeline.
+        static void LatencySelfTest(UiContext ctx, MainForm form, List<string> bad)
+        {
+            if (ctx.C.Current == null || ctx.DemoSim == null) { bad.Add("latency: the demo has no connected simulated mouse"); return; }
+            if (!ctx.C.SelfTestPassed) { bad.Add("latency: the self-test did not pass before this check ran"); return; }
+            SimulatedInca sim = ctx.DemoSim(ctx.C.Current.Role);
+            sim.Set(Setting.PollingRate, Compx.FromHex("01 40"));   // 4000 Hz on the 8K receiver: below its 8000 Hz ceiling
+            ctx.Do(delegate { ctx.C.Refresh(); });
+            for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+
+            int writes0 = sim.Writes;
+            form.ClientSize = new Size(Theme.S(1160), Theme.S(760));
+            form.ShowPage("Latency");
+            Pump(ctx, 6);
+            form.RefreshAll();
+            LatencyPage lp = form.CurrentPage as LatencyPage;
+            if (lp == null) { bad.Add("latency: the Latency page did not open"); return; }
+            if (sim.Writes != writes0) bad.Add("latency: opening the page wrote to the mouse (" + (sim.Writes - writes0) + " write(s))");
+
+            bool started = lp.TestApply(Setting.PollingRate);
+            if (!started) { bad.Add("latency: no row offered an Apply for polling rate (expected 4000 Hz to flag below the 8000 Hz ceiling)"); return; }
+            for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+            Pump(ctx, 6);
+            if (sim.Writes != writes0 + 1) bad.Add("latency: Apply did not send exactly one write (" + (sim.Writes - writes0) + ")");
+
+            foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
+            {
+                form.ClientSize = size;
+                form.RefreshAll();
+                lp.ArrangeAll();
+                CheckBounds(lp, "Latency(results)@" + size.Width + "x" + size.Height, bad, true);
+            }
+            if (!string.IsNullOrEmpty(ctx.LastError)) bad.Add("latency: " + ctx.LastError);
         }
 
         // Native boxes take their colours and size from Windows unless told otherwise. On a real INCA run the A/B

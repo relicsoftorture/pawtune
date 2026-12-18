@@ -28,7 +28,9 @@ namespace PawTune.App
         readonly PText historyNote;
         string historySig = "";
 
-        static readonly string[] Compares = new string[] { "Polling rate", "Motion Sync", "Hyper mode", "Competitive mode" };
+        static readonly string[] Compares = new string[] { "Polling rate", "Motion Sync", "Hyper mode", "Competitive mode", "Ripple control", "Angle snapping" };
+        // Compares[0] (polling rate) picks two rates instead of a flag; every other entry is this setting off vs on.
+        static readonly Setting[] CompareFlag = new Setting[] { Setting.PollingRate, Setting.MotionSync, Setting.HyperMode, Setting.CompetitiveMode, Setting.RippleControl, Setting.AngleSnapping };
 
         public BenchPage(UiContext x)
             : base(x, "Benchmark", "Measure how evenly input reaches Windows, and compare a setting before and after. Software can't measure latency, and nothing here claims to.")
@@ -198,14 +200,34 @@ namespace PawTune.App
 
         Setting NeededSetting()
         {
-            switch (whatBox.SelectedIndex)
-            {
-                case 1: return Setting.MotionSync;
-                case 2: return Setting.HyperMode;
-                case 3: return Setting.CompetitiveMode;
-                default: return Setting.PollingRate;
-            }
+            int i = whatBox.SelectedIndex;
+            return i >= 0 && i < CompareFlag.Length ? CompareFlag[i] : Setting.PollingRate;
         }
+
+        // Called from the Latency page's "Test it": picks this setting's A/B in the Compare box, and for polling
+        // rate, A/B values at the mouse's current rate vs this connection's highest rate. Any other setting (one
+        // the A/B here doesn't cover, such as debounce) just leaves the Compare box as it was.
+        public void Prepare(Setting s)
+        {
+            int idx = Array.IndexOf(CompareFlag, s);
+            if (idx < 0) return;
+            whatBox.SelectedIndex = idx;
+            UpdateAbChoices();
+            if (idx == 0 && X.C.Current != null)
+            {
+                int[] rates = RateTable.HzFor(X.C.Current.Role);
+                int? cur = PollingHz(Snap.Payload(X.C.Latest, Setting.PollingRate));
+                int max = 0;
+                foreach (int r in rates) if (r > max) max = r;
+                int ia = cur.HasValue ? Array.IndexOf(rates, cur.Value) : -1;
+                int ib = Array.IndexOf(rates, max);
+                if (ia >= 0) aBox.SelectedIndex = ia;
+                if (ib >= 0) bBox.SelectedIndex = ib;
+            }
+            ArrangeAll();
+        }
+
+        static int? PollingHz(byte[] p) { return p != null && p.Length >= 2 ? IncaDecode.PollingHz(p[1]) : null; }
 
         void UpdateAbChoices()
         {
