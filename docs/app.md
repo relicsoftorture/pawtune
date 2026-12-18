@@ -21,7 +21,7 @@
 | **Benchmark** | Polling A/B plus stationary noise, CPI check, flick tail, click and chatter. Every result says what it measures (reports reaching Windows), compares with the previous run of the same kind, and is saved. A card lists what is not measurable here. |
 | **Diagnostics** | Facts about this PC (Windows build, CuteOS IMOD and Raw Accel traces, the USB path to the receiver and whether Windows may power it off), each hint labelled REPORTED or INFERRED; running programs that can get in the way; a 5 second polling health check; guidance for steady 8K. |
 | **Safety** | The rules in plain words, which write-gate steps are met, the journal of every write, recovery guidance, the close-to-tray setting, and **Open data folder**. |
-| **Lab** | One card per feature seen elsewhere (SensorLock, Finalmouse, PureSync, ATK HUB, receiver pacing, PAW3950 smoothing, filters), each with a status and an evidence label. Nothing on this page changes the mouse. |
+| **Lab** | One card per feature seen elsewhere (SensorLock, Finalmouse, PureSync, ATK HUB, receiver pacing, PAW3950 smoothing, filters), each with a status and an evidence label. The cards change nothing. One card sends read-only requests for six commands that exist on LAMZU's sister mice (sensor angle tune, lightning trigger, per-button debounce, wheel guard), one at a time and only after you confirm each; it compares every setting before and after and locks itself if a read changed something. |
 
 ## Unlocking changes
 

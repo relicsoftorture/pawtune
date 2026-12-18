@@ -24,6 +24,16 @@ grep -q 't02 p01 c80' out/replay/commands-sent.txt
 if grep -Eq ' c[0-7][0-9a-f]' out/replay/commands-sent.txt; then echo "FAIL: write opcode in commands-sent.txt"; exit 1; fi
 echo "probe replay: ok"
 
+# FwInspect: offline, read-only analysis of a firmware file. It is built from FwInspector.cs and IncaIds.cs only (so it
+# cannot reach the write code) and its sources must not touch devices, the network or files it was not given.
+if grep -Eq 'ReadWrite|IncaWrites|ApplyPipeline|SettingValue|HidFeature|SetFeature|GetFeature|DllImport|System\.Net|File\.(Write|Delete|Create|Move|Copy|Append)|FileMode\.(Create|Append|OpenOrCreate|Truncate)|Process\.Start' tools/FwInspect/*.cs src/Core/FwInspector.cs; then echo "FAIL: FwInspect references device, network or write code"; exit 1; fi
+mcs -langversion:5 -nologo -target:exe -out:out/FwInspect.exe src/Core/FwInspector.cs src/Core/IncaIds.cs tools/FwInspect/*.cs
+fw=$(mono out/FwInspect.exe tests/fixtures/synthetic-fw.hex)
+echo "$fw" | grep -q 'Format: Intel HEX'
+echo "$fw" | grep -q 'Cortex-M vector tables found: 1'
+echo "$fw" | grep -q 'Nothing was sent anywhere'
+echo "fwinspect: ok"
+
 # The app: Core + Win + App in one exe. Win32 calls stay in src/Win; the UI layer has none.
 if grep -Eq 'DllImport' src/App/*.cs; then echo "FAIL: DllImport in src/App"; exit 1; fi
 mcs -langversion:5 -nologo -target:winexe -out:out/PawTune.exe -r:System.Windows.Forms -r:System.Drawing -r:System.Management \

@@ -30,6 +30,18 @@ namespace PawTune.Core
             return id;
         }
 
+        // A probe is a read, but a read once wrote on a sister CompX mouse, so it is journaled like a write: an
+        // intent line first (BeginProbe throws if it cannot record, so nothing is sent without a record), then a
+        // result. A probe with no result shows up as an unfinished change on the next start.
+        public string BeginProbe(DeviceRole role, Setting setting)
+        {
+            string id = Guid.NewGuid().ToString("N").Substring(0, 12);
+            Append(Json.Obj("id", Json.Str(id), "kind", Json.Str("intent"), "utc", Json.Str(Now()),
+                "setting", Json.Str(setting.ToString()), "role", Json.Str(role.ToString()),
+                "note", Json.Str("read-only probe of a sister-firmware command")));
+            return id;
+        }
+
         public void EndWrite(string id, string result, byte[] after, string note)
         {
             try

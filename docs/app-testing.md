@@ -60,9 +60,19 @@ Each test opens a small window: click it once, keep it in front and follow its i
 3. **Polling A/B**: compare 1000 Hz with 8000 Hz, 3 pairs of 10 seconds. It restores your setting afterwards. Keep moving the mouse in circles for the whole run: pauses over 100 ms are left out of the figures, and a run that is mostly still is repeated once. Read the verdict as "evenness of delivery", not as latency.
 4. Screenshot each result and the **Saved runs** table.
 
-## 7. Send back
+## 7. Optional: the sister-mouse commands (Lab, read-only, cable first)
 
-- Screenshots from steps 1 to 6, especially every message that isn't a plain "Verified".
+Four settings exist on LAMZU's sister mice and nobody has checked whether the INCA has them: sensor angle tune, lightning trigger, per-button debounce, wheel guard. This step only asks the mouse and shows the answer.
+
+1. Connect by cable, accept the notice (step 2) and make sure **Stock snapshot** shows saved.
+2. **Lab**, card "Sister-mouse commands (read-only)". Press **Read** on one command, read the dialog, confirm. Do them one at a time, top to bottom, and screenshot each result.
+3. What the result means: "answered (status A1)" with bytes: the command exists on your firmware (the bytes are shown, not interpreted). "not supported (A2)": it doesn't. "no answer" with A3 or A4: busy or unknown, or the link is down; wake the mouse and try once more.
+4. If a result says a setting changed, or "could not be read afterwards": stop. PawTune locks probing. Open **Safety**, **Profiles**, **Restore stock...**, and send the screenshot. A read once changed a setting on a different CompX mouse, so this is the case the before/after comparison exists to catch. It only sees settings PawTune reads; it cannot see anything else the mouse might have changed.
+5. Nothing here writes. Whatever the answers, no sister-mouse write is added without a separate decision.
+
+## 8. Send back
+
+- Screenshots from steps 1 to 7 (the Lab results, with their status and hex bytes), especially every message that isn't a plain "Verified".
 - **Safety** page, **Open data folder**, then send `journal.jsonl`, `verified.json` and the `benchmarks` folder from `%LOCALAPPDATA%\PawTune`.
 - The `stock-*.json` files from `%ProgramData%\PawTune` (the settings your mouse held at first read).
 - Anything that felt wrong: a slow click, a stutter, a window that would not close.

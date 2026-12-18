@@ -216,7 +216,7 @@ pawtune/
 | M2 | Verified configuration. First: change and restore one safe write (angle snap) over cable, then through the receiver. Then the full editor, stock restore, journal and surface profiles. | Highest / medium / low-medium | Every write read back on *your* firmware 0.0.0.19 |
 | M3 | Benchmark suite (detailed below) | High / measurement / medium | A/A noise baseline published |
 | M4 | Polished, cute UI: tray, status badges (Verified / Stored-only / Experimental / Unsupported), updates | Medium / — / medium | UI tests render all pages in CI |
-| M5 | Firmware *static* research, no device writes: you download the official `.rar`; we work out its format, encryption, vector table and patch sites for sensor init. Watch an **official** update's USB traffic to learn the `000A` bootloader. | Gate / — / high | Go / no-go report |
+| M5 | Firmware *static* research, no device writes: you download the official `.rar`; we work out its format, encryption, vector table and patch sites for sensor init. Watch an **official** update's USB traffic to learn the `000A` bootloader. | Gate / — / high | Go / no-go report. First tool built: `tools/FwInspect` (offline, read-only; see `docs/fwinspect.md`) |
 | M6 | Experimental firmware patches, **only if M5 passes all gates** (below): smoothing/downshift off, release-debounce latch, button-preempts-motion, a SQUAL diagnostic command | High / up to ~1 ms / very high | Each patch measured, with a documented revert |
 | M7 | Receiver pacing and SensorLock-style phasing, research only | Unknown / tens of µs / extreme | Likely stops here |
 

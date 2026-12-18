@@ -39,6 +39,20 @@ if (-not (Select-String -Path out\replay\commands-sent.txt -SimpleMatch -Quiet -
 if (Select-String -Path out\replay\commands-sent.txt -CaseSensitive -Quiet -Pattern ' c[0-7][0-9a-f]') { Fail 'write opcode in commands-sent.txt' }
 Write-Host 'probe replay: ok'
 
+# FwInspect: offline, read-only analysis of a firmware file. It is built from FwInspector.cs and IncaIds.cs only (so it
+# cannot reach the write code) and its sources must not touch devices, the network or files it was not given.
+$fwGuard = 'ReadWrite|IncaWrites|ApplyPipeline|SettingValue|HidFeature|SetFeature|GetFeature|DllImport|System\.Net|File\.(Write|Delete|Create|Move|Copy|Append)|FileMode\.(Create|Append|OpenOrCreate|Truncate)|Process\.Start'
+if (Select-String -Path tools\FwInspect\*.cs, src\Core\FwInspector.cs -Pattern $fwGuard -Quiet) { Fail 'FwInspect references device, network or write code' }
+$fwSources = @('src\Core\FwInspector.cs', 'src\Core\IncaIds.cs') + @(Get-ChildItem tools\FwInspect\*.cs | ForEach-Object { $_.FullName })
+& $csc /nologo /target:exe /platform:x64 /optimize+ /out:out\FwInspect.exe $fwSources
+if ($LASTEXITCODE -ne 0) { Fail 'compiling FwInspect.exe' }
+$fw = (& .\out\FwInspect.exe tests\fixtures\synthetic-fw.hex) -join "`n"
+if ($LASTEXITCODE -ne 0) { Fail "FwInspect exited $LASTEXITCODE" }
+if ($fw -notmatch 'Format: Intel HEX') { Fail 'FwInspect did not recognise the synthetic Intel HEX fixture' }
+if ($fw -notmatch 'Cortex-M vector tables found: 1') { Fail 'FwInspect did not find the synthetic vector table' }
+if ($fw -notmatch 'Nothing was sent anywhere') { Fail 'FwInspect report footer missing' }
+Write-Host 'fwinspect: ok'
+
 # The app: Core + Win + App in one exe. Win32 calls stay in src/Win; the UI layer has none.
 if (Select-String -Path src\App\*.cs -Pattern 'DllImport' -Quiet) { Fail 'DllImport in src/App' }
 $app = @(Get-ChildItem src\App\*.cs | ForEach-Object { $_.FullName })
