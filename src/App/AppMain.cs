@@ -81,6 +81,7 @@ namespace PawTune.App
             {
                 SimulatedProvider sp = new SimulatedProvider();
                 provider = sp;
+                ctx.DemoSim = delegate(DeviceRole role) { return sp.Sim(role); };
                 ctx.DemoHz = delegate
                 {
                     DeviceRole role = ctx.C != null && ctx.C.Current != null ? ctx.C.Current.Role : DeviceRole.Receiver8K;
@@ -219,7 +220,7 @@ namespace PawTune.App
                     CheckBounds(p, MainForm.PageNames[i] + "@" + size.Width + "x" + size.Height, bad, true);
                 }
             }
-            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
+            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); LabSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
             InputsSelfTest(bad);
             DeviceChangeSelfTest(ctx, bad);
             CloseSelfTest(ctx, form, bad);
@@ -305,6 +306,75 @@ namespace PawTune.App
             SafetyPage sp = form.CurrentPage as SafetyPage;
             if (sp == null) { bad.Add("safety: the Safety page did not open"); return; }
             if (sp.SelfTestRowText != "Passed") bad.Add("safety: the self-test row says \"" + sp.SelfTestRowText + "\" although the self-test passed");
+        }
+
+        // Demo only: the sister-mouse card on the Lab page. Declining the confirmation sends nothing; accepting sends
+        // exactly one read-only request, and the result shows beside it. The card has to fit at both window sizes
+        // with every result showing.
+        static void LabSelfTest(UiContext ctx, MainForm form, List<string> bad)
+        {
+            if (ctx.C.Current == null || ctx.DemoSim == null) { bad.Add("lab: the demo has no connected simulated mouse"); return; }
+            SimulatedInca sim = ctx.DemoSim(ctx.C.Current.Role);
+            form.ClientSize = new Size(Theme.S(1160), Theme.S(760));
+            form.ShowPage("Lab");
+            Pump(ctx, 6);
+            form.RefreshAll();
+            LabPage lp = form.CurrentPage as LabPage;
+            if (lp == null) { bad.Add("lab: the Lab page did not open"); return; }
+            Func<string, string, bool> keep = lp.Confirm;
+            int asked = 0;
+            try
+            {
+                int wire = sim.WireLog.Count, writes0 = sim.Writes;
+                lp.Confirm = delegate { asked++; return false; };
+                lp.Probe(Setting.ExtLightning);
+                for (int i = 0; i < 500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                if (asked != 1) bad.Add("lab: the confirmation was asked " + asked + " times for one probe");
+                if (sim.WireLog.Count != wire || sim.ExtendedSeen.Count != 0) bad.Add("lab: declining the confirmation still sent something");
+
+                lp.Confirm = delegate { asked++; return true; };
+                lp.Probe(Setting.ExtLightning);
+                for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                Pump(ctx, 6);
+                if (asked != 2) bad.Add("lab: the confirmation was not asked before the second probe");
+                if (sim.ExtendedSeen.Count != 1 || sim.ExtendedSeen[0] != Setting.ExtLightning) bad.Add("lab: confirming did not send exactly the one read (" + sim.ExtendedSeen.Count + ")");
+                if (sim.Writes != writes0) bad.Add("lab: a probe wrote to the mouse");
+                string shown = lp.ResultText(Setting.ExtLightning);
+                if (shown == null || shown.IndexOf("not support", StringComparison.OrdinalIgnoreCase) < 0) bad.Add("lab: the result is not shown beside the command: " + shown);
+
+                // Every result visible: fill the other five in with the demo mouse's answers, then check the layout.
+                lp.Confirm = delegate { return true; };
+                foreach (Setting s in ExtendedProbe.Commands)
+                {
+                    if (s == Setting.ExtLightning) continue;
+                    lp.Probe(s);
+                    for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                }
+                Pump(ctx, 6);
+                if (sim.ExtendedSeen.Count != 6) bad.Add("lab: expected six sister reads in all, the mouse saw " + sim.ExtendedSeen.Count);
+                foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
+                {
+                    form.ClientSize = size;
+                    form.RefreshAll();
+                    lp.ArrangeAll();
+                    CheckBounds(lp, "Lab(results)@" + size.Width + "x" + size.Height, bad, true);
+                }
+
+                // A game in front: the button does nothing and the mouse sees nothing.
+                Func<bool> before = ctx.C.StayQuiet;
+                ctx.C.StayQuiet = delegate { return true; };
+                try
+                {
+                    int seen = sim.ExtendedSeen.Count, w2 = sim.WireLog.Count;
+                    lp.Probe(Setting.ExtWheelGuard);
+                    for (int i = 0; i < 500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                    if (sim.ExtendedSeen.Count != seen || sim.WireLog.Count != w2) bad.Add("lab: a probe was sent while a game was in front");
+                }
+                finally { ctx.C.StayQuiet = before; }
+                if (sim.Writes != writes0) bad.Add("lab: the probes wrote to the mouse");
+            }
+            finally { lp.Confirm = keep; }
+            if (!string.IsNullOrEmpty(ctx.LastError)) bad.Add("lab: " + ctx.LastError);
         }
 
         // Demo only: with a game "in front" the banner shows on every page, nothing sticks out, and a write is refused.

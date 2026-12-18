@@ -1,14 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Windows.Forms;
 using PawTune.Core;
 
 namespace PawTune.App
 {
     // One honest card per technology other makers advertise: what it is, how well that is known, why PawTune
-    // doesn't ship it, and what PawTune does about the same goal. Nothing on this page changes the mouse.
+    // doesn't ship it, and what PawTune does about the same goal. The cards change nothing. The one card with
+    // buttons sends read-only requests for the six sister-mouse commands, one at a time, each confirmed.
     internal sealed class LabPage : PageBase
     {
+        // Asks before a probe goes out. The self-test swaps this for a counter; on screen it is a message box.
+        public Func<string, string, bool> Confirm;
+
+        readonly Dictionary<Setting, PButton> readButtons = new Dictionary<Setting, PButton>();
+        readonly Dictionary<Setting, PText> results = new Dictionary<Setting, PText>();
+        PText gateText;
+
         sealed class Item
         {
             public string Title, Status, Evidence, What, Why, Instead;
@@ -49,8 +58,10 @@ namespace PawTune.App
         };
 
         public LabPage(UiContext x)
-            : base(x, "Lab", "Technologies other makers advertise, and why each is not in PawTune (yet). Nothing on this page changes your mouse.")
+            : base(x, "Lab", "Technologies other makers advertise, and why each is not in PawTune (yet). The cards change nothing; the sister-mouse card only sends read-only requests, one at a time, when you confirm.")
         {
+            Confirm = delegate(string body, string title) { return MessageBox.Show(this, body, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes; };
+
             PCard how = new PCard();
             how.AddHeading("How to read this page");
             HRow r1 = new HRow();
@@ -71,7 +82,107 @@ namespace PawTune.App
             how.Add(new PText("The second badge says how well the claim is known: CONFIRMED (read in a primary source, or inspected), REPORTED (a vendor or a secondary source says so), INFERRED (reasoning, not checked). Ideas are not transplanted from other makers' mice onto the INCA, and firmware changes wait for their own safety gates.", TextKind.Muted));
             AddCard(how);
 
+            AddCard(ProbeCard());
             foreach (Item it in Items) AddCard(Card(it));
+        }
+
+        // ---------- sister-mouse commands
+
+        PCard ProbeCard()
+        {
+            PCard c = new PCard();
+            HRow head = new HRow();
+            head.Add(new PText("Sister-mouse commands (read-only)", TextKind.Heading), 0);
+            PBadge ev = new PBadge(); ev.Set("INFERRED", Theme.GreyFg, Theme.GreyBg);
+            PBadge st = new PBadge(); st.Set("Experimental", Theme.AmberFg, Theme.AmberBg);
+            head.AddRight(ev, -1);
+            head.AddRight(st, -1);
+            c.Add(head);
+            c.Add(new PText("LAMZU's sister mice (other mice on the same CompX firmware) have four settings the INCA's known command list lacks: sensor angle tune, lightning trigger, per-button debounce and wheel guard. Nobody has checked whether the INCA has them. Each button sends one read-only request and shows the mouse's answer: status A1 means the command exists, A2 means this firmware does not support it. A reply is only shown, never interpreted: what the bytes mean on the INCA is not known, and the one-line descriptions below are guesses from the sister firmware's names.", TextKind.Body));
+            c.Add(new PText("The risk, plainly: on a different CompX mouse a \"read\" of this kind once changed a setting. So PawTune reads every setting it knows before and after each request, and if anything moved it says what, locks further probes until you restart PawTune, and points you to Restore stock. It cannot see changes to settings it does not read. It sends nothing that writes, and it never sends the matching write commands.", TextKind.Muted));
+            gateText = c.Add(new PText("", TextKind.Warn));
+            foreach (Setting s in ExtendedProbe.Commands)
+            {
+                Setting captured = s;
+                HRow row = new HRow();
+                row.TopAlign = true;
+                PButton b = Ui.Button("Read", ButtonKind.Soft, delegate { Probe(captured); });
+                readButtons[s] = b;
+                row.Add(b, -1);
+                row.Add(new PText(ExtendedProbe.Name(s) + ": " + ExtendedProbe.Guess(s), TextKind.Body), 0);
+                c.Add(row, Theme.S(4));
+                PText res = new PText("", TextKind.Muted);
+                res.Visible = false;
+                results[s] = res;
+                c.Add(res);
+            }
+            return c;
+        }
+
+        // Why the Read buttons are off right now, or null when they are on.
+        string WhyOff()
+        {
+            AppController k = X.C;
+            if (k.Current == null) return "Connect to a mouse on the Device page first.";
+            if (!k.Acknowledged) return "Accept the safety notice on the Tune page first.";
+            if (!k.StockSaved) return "No stock snapshot is saved for this mouse yet, so there would be nothing to restore to.";
+            if (k.ProbeLocked) return "Probing is locked for this run of PawTune: " + k.ProbeLockReason;
+            return null;
+        }
+
+        public override void RefreshView()
+        {
+            string why = WhyOff();
+            if (gateText != null)
+            {
+                gateText.Visible = why != null;
+                gateText.SetText(why ?? "");
+            }
+            bool on = why == null && X.CanAct;
+            foreach (KeyValuePair<Setting, PButton> kv in readButtons) kv.Value.Enabled = on;
+            ArrangeAll();
+        }
+
+        // What the card shows for this command right now (null if nothing has been read yet). For the self-test.
+        public string ResultText(Setting s)
+        {
+            PText t;
+            return results.TryGetValue(s, out t) && t.Visible ? t.Text : null;
+        }
+
+        // Confirm, then send one read. Declining sends nothing.
+        public void Probe(Setting s)
+        {
+            if (!X.CanAct) return;
+            string name = ExtendedProbe.Name(s);
+            string body = "Send one read-only request to the mouse?\n\n  " + name
+                + "\n\nPawTune reads every setting it knows, sends this request, then reads them all again to check that nothing changed. "
+                + "It sends nothing that writes. A request like this once changed a setting on a different CompX mouse; if that happens here, PawTune shows what changed, locks further probes and points you to Restore stock.";
+            if (!Confirm(body, "Sister-mouse command")) { Show(s, "Cancelled. Nothing was sent.", TextKind.Muted); return; }
+            ProbeResult res = null;
+            X.Do(delegate { res = X.C.ProbeExtended(s); }, delegate
+            {
+                if (res == null) return;
+                TextKind kind = TextKind.Muted;
+                switch (res.Outcome)
+                {
+                    case ProbeOutcome.Answered: kind = TextKind.Good; break;
+                    case ProbeOutcome.ChangedSomething:
+                    case ProbeOutcome.NotConfirmed: kind = TextKind.Danger; break;
+                    case ProbeOutcome.Refused:
+                    case ProbeOutcome.NoAnswer: kind = TextKind.Warn; break;
+                }
+                Show(s, res.Message, kind);
+            });
+        }
+
+        void Show(Setting s, string text, TextKind kind)
+        {
+            PText t = results[s];
+            t.Kind = kind;
+            t.SetText(text);
+            t.Visible = !string.IsNullOrEmpty(text);
+            ArrangeAll();
         }
 
         static PCard Card(Item it)

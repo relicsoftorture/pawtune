@@ -54,7 +54,7 @@ namespace PawTune.App
             rules.AddHeading("The rules");
             string[] lines = new string[]
             {
-                "It only talks to the INCA's configuration interface, with commands from a fixed allow-list. Anything not on the list is never sent, not even to look.",
+                "It only talks to the INCA's configuration interface, with commands from a fixed allow-list. Anything not on the list is never sent, not even to look. The one opt-in exception is the six sister-mouse reads on the Lab page: each is sent only when you confirm it, on its own read-only channel, between two full reads of the mouse to catch a change, and the matching write commands are never sent.",
                 "It never flashes firmware and never touches a device that is in update (bootloader) mode.",
                 "Every change is a cycle: read the setting, write it, read it back, and put the old value back if the mouse didn't keep the new one. Each cycle is written to the journal below before the write happens.",
                 "A stock snapshot is saved before the first change, so there is always a way back.",
@@ -200,13 +200,15 @@ namespace PawTune.App
             }
             journal.BeginUpdate();
             journal.Items.Clear();
-            int unfinished = 0, shown = 0;
+            int unfinished = 0, shown = 0, probes = 0;
             for (int i = order.Count - 1; i >= 0 && shown < 200; i--, shown++)
             {
                 JournalEntry a = intents[order[i]];
                 JournalEntry r;
                 bool done = results.TryGetValue(a.Id, out r);
                 if (!done) unfinished++;
+                bool probe = a.Note != null && a.Note.StartsWith("read-only probe");
+                if (probe) probes++;
                 ListViewItem it = new ListViewItem(a.Utc ?? "");
                 it.SubItems.Add(a.Setting ?? "");
                 it.SubItems.Add(a.Role ?? "");
@@ -215,14 +217,14 @@ namespace PawTune.App
                 it.SubItems.Add(done ? (r.After ?? "-") : "-");
                 it.SubItems.Add(done ? (r.Result ?? "") : "UNFINISHED");
                 if (!done) { it.BackColor = Theme.AmberBg; it.ForeColor = Theme.AmberFg; }
-                else if (r.Result == "rollback-failed") it.ForeColor = Theme.Danger;
-                else if (r.Result != "applied") it.ForeColor = Theme.AmberFg;
+                else if (r.Result == "rollback-failed" || r.Result == "probe: changedsomething" || r.Result == "probe: notconfirmed") it.ForeColor = Theme.Danger;
+                else if (r.Result != "applied" && !(probe && r.Result == "probe: answered")) it.ForeColor = Theme.AmberFg;
                 journal.Items.Add(it);
             }
             journal.EndUpdate();
             journalNote.SetText(order.Count == 0
                 ? "Nothing has been written to a mouse yet. Each write will appear here, newest first, with the bytes before, the bytes written and the bytes read back."
-                : order.Count + " write(s) recorded" + (order.Count > 200 ? " (newest 200 shown)" : "") + ". Bytes are shown in hex."
+                : (order.Count - probes) + " write(s)" + (probes > 0 ? " and " + probes + " read-only probe(s)" : "") + " recorded" + (order.Count > 200 ? " (newest 200 shown)" : "") + ". Bytes are shown in hex."
                     + (unfinished > 0 ? " " + unfinished + " unfinished: PawTune stopped before it could check them." : ""));
         }
 
