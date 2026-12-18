@@ -304,6 +304,12 @@ namespace PawTune.App
             if (current < 0) ShowPage(0);
             x.Do(delegate { x.DetectAndConnect(); });
         }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            PawTune.Win.DarkMode.UseDarkTitleBar(this);
+        }
     }
 
     // A thin strip above the pages, shown only while PawTune is staying quiet.

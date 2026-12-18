@@ -552,6 +552,7 @@ namespace PawTune.App
             c.ForeColor = Theme.Ink;
             c.BackColor = Theme.Raised;
             c.Width = width;
+            c.HandleCreated += delegate { PawTune.Win.DarkMode.UseDarkControlTheme(c); };
             c.Items.AddRange(items);
             if (items.Length > 0) c.SelectedIndex = 0;
             return c;
@@ -566,6 +567,7 @@ namespace PawTune.App
             n.BackColor = Theme.Raised;
             n.Width = Math.Max(width, Theme.S(72));      // room for two digits beside the spin buttons at any scaling
             n.BorderStyle = BorderStyle.FixedSingle;
+            n.HandleCreated += delegate { PawTune.Win.DarkMode.UseDarkControlTheme(n); };
             return n;
         }
 

@@ -28,6 +28,7 @@ namespace PawTune.App
             OwnerDraw = true;
             BackColor = Theme.Card;
             ForeColor = Theme.Ink;
+            HandleCreated += delegate { PawTune.Win.DarkMode.UseDarkControlTheme(this); };
             DrawColumnHeader += OnDrawColumnHeader;
             DrawItem += OnDrawItem;
             DrawSubItem += OnDrawSubItem;
