@@ -58,7 +58,7 @@ jobs:
             docs/app-testing.md
             docs/probe.md
           if-no-files-found: error
-      - name: Release (tag pushes only): attach the programs built above, the guides and their checksums
+      - name: "Release (tag pushes only): attach the programs built above, the guides and their checksums"
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
