@@ -16,6 +16,13 @@
     **Experimental** until it is read back on the user's INCA.
   - Never send page 0 command 0x00 (bootloader entry on CompX), command 0x0A (RF-ID rewrite), or anything to a
     bootloader PID (37B0:000A, 37B0:0002). Never probe unknown commands, not even reads.
+  - One authorised exception to "never probe": the user asked (2026-12-18) for the six sister-firmware **reads**
+    in `ExtendedProbe.Commands` (0x94, 0x98, 0x92 left/right/middle, 0x99) to be tried on their INCA. They are sent
+    only from the Lab page, one at a time, each confirmed in a dialog, on a separate channel whose policy is
+    `CommandPolicy.ReadOnlyWith([that setting])`, between two full reads of the mouse that are compared
+    (`ExtendedProbe`, journaled). A read that changed anything locks probing until restart. This covers nothing else:
+    no other unknown command, and **no write** to 0x12/0x14/0x18/0x19 until a probe shows the command exists on the
+    INCA and the user approves it separately.
   - No firmware flashing before the M6 gates in `docs/plan/` are met.
   - No kernel drivers, input injection, background raw-input listeners or game-process access. Raw Input is read only
     inside a benchmark capture window the user starts (foreground, timed). Nothing is sent while a game is in front.
