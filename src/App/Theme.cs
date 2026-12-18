@@ -6,24 +6,28 @@ using System.Windows.Forms;
 namespace PawTune.App
 {
     // Colours, fonts and pixel scaling. Every pixel constant goes through S() so the layout follows Windows scaling.
+    // Dark, deep-plum-ink palette (not black); every text/background pair here is checked by the contrast
+    // self-test in AppMain.cs (ContrastSelfTest) against the WCAG AA floor of 4.5:1 for normal text.
     internal static class Theme
     {
-        public static readonly Color Bg = Color.FromArgb(247, 244, 253);          // soft lavender-white
-        public static readonly Color Rail = Color.FromArgb(252, 250, 255);
-        public static readonly Color Card = Color.White;
-        public static readonly Color Ink = Color.FromArgb(44, 38, 64);
-        public static readonly Color Muted = Color.FromArgb(112, 104, 138);
-        public static readonly Color Line = Color.FromArgb(233, 228, 245);
+        public static readonly Color Bg = Color.FromArgb(20, 18, 28);
+        public static readonly Color Rail = Color.FromArgb(16, 14, 23);
+        public static readonly Color Card = Color.FromArgb(29, 26, 41);
+        public static readonly Color Raised = Color.FromArgb(38, 34, 54);         // inputs, hover panels, inactive toggle track
+        public static readonly Color Ink = Color.FromArgb(236, 232, 245);
+        public static readonly Color Muted = Color.FromArgb(154, 147, 178);
+        public static readonly Color Line = Color.FromArgb(50, 45, 70);
         public static readonly Color Accent = Color.FromArgb(172, 74, 184);        // pink-lilac, white text reads at 4.7:1
+        public static readonly Color AccentText = Color.FromArgb(225, 160, 235);   // the accent hue, as text/ink on a dark surface
         public static readonly Color AccentHover = Color.FromArgb(150, 56, 166);
-        public static readonly Color AccentDeep = Color.FromArgb(122, 48, 140);
-        public static readonly Color AccentSoft = Color.FromArgb(245, 230, 249);
-        public static readonly Color Danger = Color.FromArgb(196, 52, 84);
-        public static readonly Color DangerSoft = Color.FromArgb(253, 232, 238);
-        public static readonly Color MintBg = Color.FromArgb(214, 245, 230), MintFg = Color.FromArgb(18, 104, 72);
-        public static readonly Color SkyBg = Color.FromArgb(219, 236, 252), SkyFg = Color.FromArgb(24, 80, 138);
-        public static readonly Color AmberBg = Color.FromArgb(255, 238, 204), AmberFg = Color.FromArgb(132, 78, 4);
-        public static readonly Color GreyBg = Color.FromArgb(233, 231, 240), GreyFg = Color.FromArgb(88, 84, 108);
+        public static readonly Color AccentDeep = Color.FromArgb(122, 48, 140);    // a button's own pressed fill, not used as text
+        public static readonly Color AccentSoft = Color.FromArgb(46, 36, 64);
+        public static readonly Color Danger = Color.FromArgb(240, 130, 150);
+        public static readonly Color DangerSoft = Color.FromArgb(56, 24, 34);
+        public static readonly Color MintBg = Color.FromArgb(22, 46, 38), MintFg = Color.FromArgb(120, 224, 178);
+        public static readonly Color SkyBg = Color.FromArgb(20, 38, 58), SkyFg = Color.FromArgb(140, 196, 242);
+        public static readonly Color AmberBg = Color.FromArgb(56, 42, 18), AmberFg = Color.FromArgb(240, 190, 110);
+        public static readonly Color GreyBg = Color.FromArgb(44, 40, 56), GreyFg = Color.FromArgb(168, 162, 188);
 
         public static float Scale = 1f;
         public static Font Body, Small, Bold, Heading, Title, Mono;
@@ -65,6 +69,25 @@ namespace PawTune.App
         public static Color Mix(Color a, Color b, float t)
         {
             return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+        }
+
+        // WCAG 2.x contrast ratio between two colours, 1:1 (none) to 21:1 (black on white).
+        public static double Contrast(Color a, Color b)
+        {
+            double la = RelLuminance(a), lb = RelLuminance(b);
+            double hi = Math.Max(la, lb), lo = Math.Min(la, lb);
+            return (hi + 0.05) / (lo + 0.05);
+        }
+
+        static double RelLuminance(Color c)
+        {
+            return 0.2126 * LinearChannel(c.R) + 0.7152 * LinearChannel(c.G) + 0.0722 * LinearChannel(c.B);
+        }
+
+        static double LinearChannel(byte v)
+        {
+            double c = v / 255.0;
+            return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
         }
     }
 }

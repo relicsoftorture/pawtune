@@ -221,6 +221,7 @@ namespace PawTune.App
                 }
             }
             if (ctx.Demo) { BenchSelfTest(ctx, form, bad); LatencySelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); LabSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
+            ContrastSelfTest(bad);
             InputsSelfTest(bad);
             DeviceChangeSelfTest(ctx, bad);
             CloseSelfTest(ctx, form, bad);
@@ -319,16 +320,50 @@ namespace PawTune.App
             if (!string.IsNullOrEmpty(ctx.LastError)) bad.Add("latency: " + ctx.LastError);
         }
 
+        // WCAG 2.x AA floor (4.5:1) for every text/background pair the dark palette actually puts together.
+        static void ContrastSelfTest(List<string> bad)
+        {
+            Tuple<Color, Color, string>[] pairs = new Tuple<Color, Color, string>[]
+            {
+                Tuple.Create(Theme.Ink, Theme.Bg, "Ink/Bg"),
+                Tuple.Create(Theme.Ink, Theme.Card, "Ink/Card"),
+                Tuple.Create(Theme.Ink, Theme.Rail, "Ink/Rail"),
+                Tuple.Create(Theme.Ink, Theme.Raised, "Ink/Raised"),
+                Tuple.Create(Theme.Muted, Theme.Bg, "Muted/Bg"),
+                Tuple.Create(Theme.Muted, Theme.Card, "Muted/Card"),
+                Tuple.Create(Theme.Muted, Theme.Rail, "Muted/Rail"),
+                Tuple.Create(Theme.AccentText, Theme.Bg, "AccentText/Bg"),
+                Tuple.Create(Theme.AccentText, Theme.Card, "AccentText/Card"),
+                Tuple.Create(Theme.AccentText, Theme.AccentSoft, "AccentText/AccentSoft"),
+                Tuple.Create(Color.White, Theme.Accent, "White/Accent"),
+                Tuple.Create(Theme.MintFg, Theme.MintBg, "MintFg/MintBg"),
+                Tuple.Create(Theme.MintFg, Theme.Card, "MintFg/Card"),
+                Tuple.Create(Theme.SkyFg, Theme.SkyBg, "SkyFg/SkyBg"),
+                Tuple.Create(Theme.SkyFg, Theme.Card, "SkyFg/Card"),
+                Tuple.Create(Theme.AmberFg, Theme.AmberBg, "AmberFg/AmberBg"),
+                Tuple.Create(Theme.AmberFg, Theme.Card, "AmberFg/Card"),
+                Tuple.Create(Theme.GreyFg, Theme.GreyBg, "GreyFg/GreyBg"),
+                Tuple.Create(Theme.GreyFg, Theme.Card, "GreyFg/Card"),
+                Tuple.Create(Theme.Danger, Theme.DangerSoft, "Danger/DangerSoft"),
+                Tuple.Create(Theme.Danger, Theme.Card, "Danger/Card"),
+            };
+            foreach (Tuple<Color, Color, string> pair in pairs)
+            {
+                double ratio = Theme.Contrast(pair.Item1, pair.Item2);
+                if (ratio < 4.5) bad.Add("contrast: " + pair.Item3 + " is only " + ratio.ToString("0.00") + ":1 (need 4.5:1)");
+            }
+        }
+
         // Native boxes take their colours and size from Windows unless told otherwise. On a real INCA run the A/B
-        // inputs looked faint or empty, so ours state ink on white and a width that holds a two-digit number.
+        // inputs looked faint or empty, so ours state ink on the dark Raised token and a width that holds a two-digit number.
         static void InputsSelfTest(List<string> bad)
         {
             NumericUpDown n = Ui.Number(1, 5, 2, Theme.S(60));
             ComboBox c = Ui.Combo(Theme.S(110), "1000 Hz", "8000 Hz");
             TextBox t = Ui.Edit(Theme.S(120), 20);
-            if (n.ForeColor != Theme.Ink || n.BackColor != Color.White) bad.Add("inputs: the number box does not state its own colours");
-            if (c.ForeColor != Theme.Ink || c.BackColor != Color.White) bad.Add("inputs: the combo box does not state its own colours");
-            if (t.ForeColor != Theme.Ink || t.BackColor != Color.White) bad.Add("inputs: the text box does not state its own colours");
+            if (n.ForeColor != Theme.Ink || n.BackColor != Theme.Raised) bad.Add("inputs: the number box does not state its own colours");
+            if (c.ForeColor != Theme.Ink || c.BackColor != Theme.Raised) bad.Add("inputs: the combo box does not state its own colours");
+            if (t.ForeColor != Theme.Ink || t.BackColor != Theme.Raised) bad.Add("inputs: the text box does not state its own colours");
             if (n.Width < Theme.S(72)) bad.Add("inputs: the number box is too narrow (" + n.Width + " px)");
         }
 
