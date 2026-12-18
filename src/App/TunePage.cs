@@ -10,7 +10,8 @@ namespace PawTune.App
     {
         readonly List<SettingRow> rows = new List<SettingRow>();
         readonly PBadge step1 = new PBadge(), step2 = new PBadge(), step3 = new PBadge();
-        readonly PText step2Text, whyText, noticeText;
+        readonly PText step2Text, whyText, noticeText, introText, summaryText;
+        readonly HRow r1Row, r2Row, r3Row;
         readonly PButton accept, selfTest, readAgain;
         readonly ComboBox pollingBox;
         readonly HRow dpiBoxes = new HRow();
@@ -23,27 +24,29 @@ namespace PawTune.App
             // ---- the ladder
             PCard gate = new PCard();
             gate.AddHeading("Unlocking changes");
-            gate.Add(new PText("Writes unlock in three steps. You accept the notice once; the stock snapshot and the self-test are repeated for each connection and firmware version. The write commands come from documentation of similar LAMZU mice, so each setting stays Experimental until it is read back on your INCA.", TextKind.Muted));
+            summaryText = gate.Add(new PText("", TextKind.Good));
+            summaryText.Visible = false;
+            introText = gate.Add(new PText("Writes unlock in three steps. You accept the notice once; the stock snapshot and the self-test are repeated for each connection and firmware version. The write commands come from documentation of similar LAMZU mice, so each setting stays Experimental until it is read back on your INCA.", TextKind.Muted));
 
-            HRow r1 = new HRow();
-            r1.Add(step1, -1);
-            r1.Add(new PText("Accept the notice", TextKind.Bold), 0);
+            r1Row = new HRow();
+            r1Row.Add(step1, -1);
+            r1Row.Add(new PText("Accept the notice", TextKind.Bold), 0);
             accept = Ui.Button("I understand", ButtonKind.Primary, delegate { X.C.AcknowledgeWrites(); X.Form.RefreshAll(); });
-            r1.AddRight(accept, -1);
-            gate.Add(r1);
+            r1Row.AddRight(accept, -1);
+            gate.Add(r1Row);
             noticeText = gate.Add(new PText("PawTune changes settings inside your mouse. It checks every change by reading it back and puts the old value back if the mouse didn't keep the new one, and it keeps a way back (the stock snapshot). It never flashes firmware. Changes outside what LAMZU Aurora offers may behave differently on your firmware; that is what the next step finds out.", TextKind.Small));
 
-            HRow r2 = new HRow();
-            r2.Add(step2, -1);
-            step2Text = r2.Add(new PText("Angle-snapping self-test on this connection", TextKind.Bold), 0);
+            r2Row = new HRow();
+            r2Row.Add(step2, -1);
+            step2Text = r2Row.Add(new PText("Angle-snapping self-test on this connection", TextKind.Bold), 0);
             selfTest = Ui.Button("Run self-test", ButtonKind.Primary, delegate { RunSelfTest(); });
-            r2.AddRight(selfTest, -1);
-            gate.Add(r2, Theme.S(4));
+            r2Row.AddRight(selfTest, -1);
+            gate.Add(r2Row, Theme.S(4));
 
-            HRow r3 = new HRow();
-            r3.Add(step3, -1);
-            r3.Add(new PText("Every other setting unlocks", TextKind.Bold), 0);
-            gate.Add(r3, Theme.S(4));
+            r3Row = new HRow();
+            r3Row.Add(step3, -1);
+            r3Row.Add(new PText("Every other setting unlocks", TextKind.Bold), 0);
+            gate.Add(r3Row, Theme.S(4));
 
             whyText = gate.Add(new PText("", TextKind.Warn), Theme.S(4));
             HRow bar = new HRow();
@@ -215,6 +218,14 @@ namespace PawTune.App
             selfTest.Visible = !angleDone;
             selfTest.Enabled = canSelfTest && X.CanAct;
             step2Text.SetText(connected ? "Angle-snapping self-test on " + c.Current.Title : "Angle-snapping self-test (connect on the Device page first)");
+
+            bool unlocked = ack && angleDone;
+            introText.Visible = !unlocked;
+            r1Row.Visible = !unlocked;
+            r2Row.Visible = !unlocked;
+            r3Row.Visible = !unlocked;
+            summaryText.Visible = unlocked;
+            if (unlocked) summaryText.SetText("Unlocked" + (connected ? " on " + c.Current.Title : "") + ".");
 
             if (!connected) { whyText.Kind = TextKind.Warn; whyText.Visible = true; whyText.SetText("Not connected to a mouse."); }
             else
