@@ -428,11 +428,13 @@ namespace PawTune.App
         }
     }
 
-    // Left navigation rail.
+    // Left navigation rail. Items from groupBreak on render dimmer, under a small "More"-style label.
     internal sealed class PNav : Control
     {
         readonly List<string> items = new List<string>();
         int selected, hover = -1;
+        int groupBreak = -1;
+        string groupLabel = "";
         public event Action<int> ItemSelected;
 
         public PNav()
@@ -444,14 +446,36 @@ namespace PawTune.App
         }
 
         public int ItemHeight { get { return Theme.S(42); } }
-        public void SetItems(IEnumerable<string> names) { items.Clear(); items.AddRange(names); Height = items.Count * ItemHeight; Invalidate(); }
+        public int GroupHeaderHeight { get { return Theme.S(28); } }
+        public void SetItems(IEnumerable<string> names) { items.Clear(); items.AddRange(names); UpdateHeight(); Invalidate(); }
+
+        // Items at and after afterIndex are shown as a dimmer group under a small label, with a header row above them.
+        public void SetGroupBreak(int afterIndex, string label)
+        {
+            groupBreak = afterIndex;
+            groupLabel = label ?? "";
+            UpdateHeight();
+            Invalidate();
+        }
+
+        void UpdateHeight() { Height = items.Count * ItemHeight + (HasGroup ? GroupHeaderHeight : 0); }
+        bool HasGroup { get { return groupBreak >= 0 && groupBreak < items.Count; } }
+
         public int SelectedIndex
         {
             get { return selected; }
             set { if (value < 0 || value >= items.Count) return; selected = value; Invalidate(); }
         }
 
-        int IndexAt(int y) { int i = y / ItemHeight; return i >= 0 && i < items.Count ? i : -1; }
+        // y of the top of item i, accounting for the group header's extra space once i reaches the group.
+        int TopOf(int i) { return i * ItemHeight + (HasGroup && i >= groupBreak ? GroupHeaderHeight : 0); }
+
+        int IndexAt(int y)
+        {
+            for (int i = 0; i < items.Count; i++) { int top = TopOf(i); if (y >= top && y < top + ItemHeight) return i; }
+            return -1;
+        }
+
         protected override void OnMouseMove(MouseEventArgs e) { int i = IndexAt(e.Y); if (i != hover) { hover = i; Invalidate(); } base.OnMouseMove(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = -1; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseClick(MouseEventArgs e)
@@ -466,9 +490,16 @@ namespace PawTune.App
             Graphics g = e.Graphics;
             g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (HasGroup)
+            {
+                Rectangle hr = new Rectangle(Theme.S(16), TopOf(groupBreak) - GroupHeaderHeight + Theme.S(10), Width - Theme.S(28), GroupHeaderHeight - Theme.S(10));
+                TextRenderer.DrawText(g, groupLabel, Theme.Small, hr, Theme.Muted,
+                    TextFormatFlags.Left | TextFormatFlags.Bottom | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            }
             for (int i = 0; i < items.Count; i++)
             {
-                Rectangle r = new Rectangle(Theme.S(2), i * ItemHeight + Theme.S(3), Width - Theme.S(4), ItemHeight - Theme.S(6));
+                bool dim = HasGroup && i >= groupBreak;
+                Rectangle r = new Rectangle(Theme.S(2), TopOf(i) + Theme.S(3), Width - Theme.S(4), ItemHeight - Theme.S(6));
                 bool sel = i == selected;
                 if (sel || i == hover)
                     using (GraphicsPath p = Theme.Round(r, Theme.S(12)))
@@ -478,7 +509,7 @@ namespace PawTune.App
                 if (sel) Paw.Draw(g, glyph, Theme.Accent);
                 else using (SolidBrush b = new SolidBrush(Theme.Muted)) g.FillEllipse(b, glyph.X + gs * 0.3f, glyph.Y + gs * 0.3f, gs * 0.4f, gs * 0.4f);
                 Rectangle tr = new Rectangle(r.X + Theme.S(40), r.Y, r.Width - Theme.S(44), r.Height);
-                TextRenderer.DrawText(g, items[i], sel ? Theme.Bold : Theme.Body, tr, sel ? Theme.AccentText : Theme.Ink,
+                TextRenderer.DrawText(g, items[i], sel ? Theme.Bold : Theme.Body, tr, sel ? Theme.AccentText : (dim ? Theme.Muted : Theme.Ink),
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
         }
