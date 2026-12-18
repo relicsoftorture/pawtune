@@ -36,7 +36,7 @@ static class AppControllerTests
         Disconnect_LocksWrites();
     }
 
-    sealed class CountingProvider : IDeviceProvider
+    public sealed class CountingProvider : IDeviceProvider
     {
         public readonly SimulatedProvider Inner = new SimulatedProvider();
         public readonly List<DeviceEntry> Extra = new List<DeviceEntry>();
@@ -56,7 +56,7 @@ static class AppControllerTests
         }
     }
 
-    sealed class Rig
+    public sealed class Rig
     {
         public CountingProvider P = new CountingProvider();
         public string Stock = SimTest.TempDir(), Data = SimTest.TempDir();

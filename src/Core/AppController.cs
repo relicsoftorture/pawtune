@@ -75,6 +75,11 @@ namespace PawTune.Core
         public List<string> RestoreNotes = new List<string>();
         public Func<bool> StayQuiet;
         public event Action Changed;
+        // After a sister-mouse read that changed (or could not be confirmed not to change) something, probing stays
+        // locked until PawTune restarts.
+        public bool ProbeLocked { get { return probeLock != null; } }
+        public string ProbeLockReason { get { return probeLock; } }
+        string probeLock;
 
         public AppController(IDeviceProvider provider, AppPaths paths, Action<int> sleepMs)
         {
@@ -269,6 +274,62 @@ namespace PawTune.Core
                 finally { Close(ch); }
             }, delegate(string why) { Status = why; return null; });
         }
+
+        // One opt-in sister-firmware read (ExtendedProbe.Commands), for the Lab page. Needs what a write needs
+        // short of the self-test (connected, firmware known, notice accepted, stock snapshot saved). Sends it on
+        // its own read-only channel whose policy allows that one extra read and nothing that writes, between
+        // two full reads of the mouse.
+        public ProbeResult ProbeExtended(Setting s)
+        {
+            return Op<ProbeResult>(delegate
+            {
+                if (!ExtendedProbe.IsProbeable(s)) return Probed(ProbeResult.Refusal(s, "That is not one of the six sister-mouse reads. Nothing was sent."));
+                if (probeLock != null) return Probed(ProbeResult.Refusal(s, "Probing is locked for this run: " + probeLock));
+                if (Current == null || client == null) return Probed(ProbeResult.Refusal(s, "Connect to a mouse first. Nothing was sent."));
+                if (IncaIds.IsBootloader(Current.Role) || Current.Role == DeviceRole.Unknown)
+                    return Probed(ProbeResult.Refusal(s, "This device is in bootloader mode or not recognised. Nothing was sent."));
+                if (string.IsNullOrEmpty(Firmware)) return Probed(ProbeResult.Refusal(s, "The firmware version could not be read, so nothing is sent. Refresh and try again."));
+                if (!settings.Acknowledged) return Probed(ProbeResult.Refusal(s, "Accept the safety notice first (Safety page). Nothing was sent."));
+                if (!StockSaved) return Probed(ProbeResult.Refusal(s, "No stock snapshot is saved for this mouse, so there is nothing to restore to. Nothing was sent."));
+
+                string id;
+                try { id = journal.BeginProbe(Current.Role, s); }
+                catch (Exception ex) { return Probed(ProbeResult.Refusal(s, "The journal could not be written (" + ex.Message + "), so nothing was sent.")); }
+
+                CommandPolicy policy = CommandPolicy.ReadOnlyWith(new Setting[] { s });
+                IFeatureChannel ch;
+                try { ch = provider.Open(Current, policy); }
+                catch (Exception ex)
+                {
+                    journal.EndWrite(id, "probe: refused", null, "could not open a channel: " + ex.Message);
+                    return Probed(ProbeResult.Refusal(s, "Could not open a read-only channel: " + ex.Message + " Nothing was sent."));
+                }
+                ProbeResult r;
+                try { r = ExtendedProbe.Run(new CompxClient(ch, policy, sleep), Current.Role, s); }
+                catch (Exception ex)
+                {
+                    journal.EndWrite(id, "probe: failed", null, ex.Message);
+                    RefreshNotice();
+                    return Probed(ProbeResult.Refusal(s, "The probe stopped unexpectedly: " + ex.Message + " Check the mouse; Restore stock puts it back."));
+                }
+                finally { Close(ch); }
+
+                byte[] bytes = r.Payload == null ? null : Compx.FromHex(r.Payload);
+                journal.EndWrite(id, "probe: " + r.Outcome.ToString().ToLowerInvariant(), bytes,
+                    (r.Status != null ? "status " + r.Status : "nothing sent") + (r.Changed.Count > 0 ? "; changed: " + string.Join("; ", r.Changed.ToArray()) : ""));
+                if (ExtendedProbe.LocksProbing(r.Outcome))
+                {
+                    probeLock = r.Changed.Count > 0
+                        ? ExtendedProbe.Name(s) + " was read and then " + string.Join("; ", r.Changed.ToArray()) + ". Use Restore stock, then restart PawTune."
+                        : ExtendedProbe.Name(s) + " was read, but the settings could not be read again to confirm nothing changed. Restart PawTune after checking the mouse.";
+                    ReadLatest();
+                }
+                RefreshNotice();
+                return Probed(r);
+            }, delegate(string why) { return Probed(ProbeResult.Refusal(s, why)); });
+        }
+
+        ProbeResult Probed(ProbeResult r) { Status = r.Message; return r; }
 
         public ApplyResult Apply(SettingValue v)
         {

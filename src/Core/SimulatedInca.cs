@@ -36,6 +36,14 @@ namespace PawTune.Core
         public bool Busy;                        // every poll answers A3
         public int FailTransportAfter = -1;      // SetFeature/GetFeature fail after this many requests
 
+        // Sister-firmware (extended) reads. Off by default: the INCA's answer to these is not known, so the
+        // simulator says "unsupported" (A2) unless a test or demo configures an answer.
+        public readonly Dictionary<Setting, byte[]> ExtendedAnswers = new Dictionary<Setting, byte[]>();
+        public readonly Dictionary<Setting, byte> ExtendedStatuses = new Dictionary<Setting, byte>();   // answer with this status instead
+        // A firmware whose "read" writes: answering the extended read also overwrites another setting.
+        public readonly Dictionary<Setting, KeyValuePair<Setting, byte[]>> ExtendedMutations = new Dictionary<Setting, KeyValuePair<Setting, byte[]>>();
+        public readonly List<Setting> ExtendedSeen = new List<Setting>();   // every extended read that reached the device
+
         public int Writes;
         public List<string> WireLog { get { return wireLog; } }
 
@@ -87,7 +95,7 @@ namespace PawTune.Core
             p.PollsLeft = PendingPolls;
             pending = p;
 
-            if (command >= 0x80) { PrepareRead(p, target); return true; }
+            if (command >= 0x80) { PrepareRead(p, target, FindExtended(buffer65)); return true; }
 
             Writes++;
             if (LinkDown) { p.Status = Compx.StatusLinkDown; return true; }
@@ -104,15 +112,44 @@ namespace PawTune.Core
             return true;
         }
 
-        void PrepareRead(Pending p, byte target)
+        void PrepareRead(Pending p, byte target, Setting? extended)
         {
+            if (extended != null) ExtendedSeen.Add(extended.Value);
             if (LinkDown) { p.Status = Compx.StatusLinkDown; return; }
             if (Busy) { p.Status = Compx.StatusBusy; return; }
+            if (extended != null) { PrepareExtended(p, extended.Value); return; }
             Setting? s = FindReadSetting(target, p.Page, p.Command);
             byte[] payload;
             if (s == null || !state.TryGetValue(s.Value, out payload)) { p.Status = Compx.StatusUnsupported; return; }
             p.Status = Compx.StatusOk;
             p.Payload = (byte[])payload.Clone();
+        }
+
+        void PrepareExtended(Pending p, Setting s)
+        {
+            byte status;
+            if (ExtendedStatuses.TryGetValue(s, out status)) { p.Status = status; return; }
+            byte[] payload;
+            if (!ExtendedAnswers.TryGetValue(s, out payload)) { p.Status = Compx.StatusUnsupported; return; }
+            p.Status = Compx.StatusOk;
+            p.Payload = (byte[])payload.Clone();
+            KeyValuePair<Setting, byte[]> bad;
+            if (ExtendedMutations.TryGetValue(s, out bad)) state[bad.Key] = (byte[])bad.Value.Clone();
+        }
+
+        // The extended read this request is, if any: same target, page, command and arguments (profile first).
+        static Setting? FindExtended(byte[] buffer65)
+        {
+            byte target = buffer65[3], page = buffer65[5], command = buffer65[6];
+            foreach (ReadCommand c in IncaCommands.All)
+            {
+                if (!c.Extended || c.Target != target || c.Page != page || c.Command != command) continue;
+                bool same = true;
+                for (int i = 0; i < c.ExtraArgs.Length; i++)
+                    if (buffer65[8 + i] != c.ExtraArgs[i]) same = false;
+                if (same) return c.Setting;
+            }
+            return null;
         }
 
         static Setting? FindReadSetting(byte target, byte page, byte command)
