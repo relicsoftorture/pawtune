@@ -58,7 +58,7 @@ namespace PawTune.App
         };
 
         public LabPage(UiContext x)
-            : base(x, "Lab", "Technologies other makers advertise, and why each is not in PawTune (yet). The cards change nothing; the sister-mouse card only sends read-only requests, one at a time, when you confirm.")
+            : base(x, "Lab", "Technologies other makers advertise and why each isn't in PawTune yet; every card changes nothing, and the sister-mouse card only reads, one request at a time, when you confirm.")
         {
             Confirm = delegate(string body, string title) { return MessageBox.Show(this, body, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes; };
 

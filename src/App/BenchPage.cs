@@ -33,7 +33,7 @@ namespace PawTune.App
         static readonly Setting[] CompareFlag = new Setting[] { Setting.PollingRate, Setting.MotionSync, Setting.HyperMode, Setting.CompetitiveMode, Setting.RippleControl, Setting.AngleSnapping };
 
         public BenchPage(UiContext x)
-            : base(x, "Benchmark", "Measure how evenly input reaches Windows, and compare a setting before and after. Software can't measure latency, and nothing here claims to.")
+            : base(x, "Benchmark", "Measure how evenly input reaches Windows and compare a setting before and after; software can't measure latency, and nothing here claims to.")
         {
             PCard intro = new PCard();
             intro.AddHeading("How these tests work");

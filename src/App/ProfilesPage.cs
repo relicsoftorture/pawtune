@@ -19,7 +19,7 @@ namespace PawTune.App
         string signature = "";
 
         public ProfilesPage(UiContext x)
-            : base(x, "Profiles", "Save the mouse's current settings under a name, switch between sets, and keep a backup. Applying goes through the same read-back check as the Tune page.")
+            : base(x, "Profiles", "Save the mouse's settings under a name, switch between sets, and keep a backup; applying uses the same read-back check as Tune.")
         {
             listCard.AddHeading("Saved profiles");
             emptyText = listCard.Add(new PText("No profiles yet. Connect, then use 'Save current settings as' below.", TextKind.Muted));

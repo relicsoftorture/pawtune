@@ -19,7 +19,7 @@ namespace PawTune.App
         DeviceRole pollingRole = DeviceRole.Unknown;
 
         public TunePage(UiContext x)
-            : base(x, "Tune", "Change settings stored in the mouse. Every change is read back, and undone automatically if the mouse doesn't hold it.")
+            : base(x, "Tune", "Change settings stored in the mouse; every change is read back and undone automatically if it doesn't hold.")
         {
             // ---- the ladder
             PCard gate = new PCard();
