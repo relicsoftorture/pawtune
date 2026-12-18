@@ -2,7 +2,7 @@
 
 `PawTune.exe` changes the settings the stock LAMZU firmware already stores, checks each change by reading it back, and measures what software can measure. It does not replace the firmware or install a driver.
 
-**State: first run done on a wired INCA (firmware 0.0.0.19) for three settings.** Angle snapping, polling rate and Motion Sync were changed, read back and restored ([first run](research/notes/inca-first-run-wired-fw19.md)). Sleep timeout, debounce, lift-off, DPI, Ripple, Hyper mode, Competitive mode, the receiver connection, Restore stock and most benchmarks have not been run on a real INCA. Every setting is labelled **Experimental** until your own INCA verifies it. Test it with [`app-testing.md`](app-testing.md).
+**State: first run done on a wired INCA (firmware 0.0.0.19) for three settings.** Angle snapping, polling rate and Motion Sync were changed, read back and restored ([first run](research/notes/inca-first-run-wired-fw19.md)). Sleep timeout, debounce, lift-off, DPI, Ripple, Hyper mode, Competitive mode, the receiver connection, Restore stock and most benchmarks have not been run on a real INCA. Every setting is labelled **Experimental** until your own INCA verifies it. The Latency page and the Speed consistency test are new in v0.2.0 and are software only (no new device writes); the dark title bar and native-control theming have not been seen on a real Windows machine yet. Test it with [`app-testing.md`](app-testing.md).
 
 ## Get it and run it
 
@@ -13,15 +13,26 @@
 
 ## Pages
 
+The nav is Latency, Device, Tune, Benchmark, Profiles, then a dimmer "More" group for the three you open less often: Diagnostics, Safety, Lab.
+
 | Page | What it does |
 |---|---|
+| **Latency** | Reads the stock settings LAMZU's and reviewers' own reported numbers say cost latency, and shows one row per setting: what it's on now, a Good/Worth testing/Info badge, why, **Test it** (opens the matching Benchmark comparison, A/B values preset) and, where a concrete change can't hurt anything else, **Apply**. Reads nothing and sends nothing on its own. |
 | **Device** | Finds the INCA. Wireless (8K receiver) and Wired (USB cable) are shown separately: mouse and receiver firmware, battery, polling rate, active profile, DPI stages, stock snapshot. Connect and Read again are per connection. PawTune connects to the wireless receiver first. |
-| **Tune** | Unlocks writes (three steps, below), then changes polling rate, click debounce, sleep timeout, DPI stage values, lift-off distance, angle snapping, Motion Sync, Ripple control, Hyper mode and Competitive mode. Each row has **Apply** and **Verify**. Active profile, active DPI stage and separate X/Y are shown, not changed. |
+| **Tune** | Unlocks writes (three steps, below; the card collapses to one line once unlocked), then changes polling rate, click debounce, sleep timeout, DPI stage values, lift-off distance, angle snapping, Motion Sync, Ripple control, Hyper mode and Competitive mode. Each row has **Apply** and **Verify**. Active profile, active DPI stage and separate X/Y are shown, not changed. |
+| **Benchmark** | Polling A/B plus stationary noise, CPI check, speed consistency, flick tail, click and chatter. Every result says what it measures (reports reaching Windows), compares with the previous run of the same kind, and is saved. A card lists what is not measurable here. |
 | **Profiles** | Saves the current settings as a named profile, applies or deletes profiles, exports and imports a backup (profiles only), and holds **Restore stock**, which shows exactly what will change before it writes. |
-| **Benchmark** | Polling A/B plus stationary noise, CPI check, flick tail, click and chatter. Every result says what it measures (reports reaching Windows), compares with the previous run of the same kind, and is saved. A card lists what is not measurable here. |
 | **Diagnostics** | Facts about this PC (Windows build, CuteOS IMOD and Raw Accel traces, the USB path to the receiver and whether Windows may power it off), each hint labelled REPORTED or INFERRED; running programs that can get in the way; a 5 second polling health check; guidance for steady 8K. |
 | **Safety** | The rules in plain words, which write-gate steps are met, the journal of every write, recovery guidance, the close-to-tray setting, and **Open data folder**. |
 | **Lab** | One card per feature seen elsewhere (SensorLock, Finalmouse, PureSync, ATK HUB, receiver pacing, PAW3950 smoothing, filters), each with a status and an evidence label. The cards change nothing. One card sends read-only requests for six commands that exist on LAMZU's sister mice (sensor angle tune, lightning trigger, per-button debounce, wheel guard), one at a time and only after you confirm each; it compares every setting before and after and locks itself if a read changed something. |
+
+### Speed consistency (Benchmark)
+
+A downshift detector that needs no ruler: it opens two short capture windows, one after another, and asks for several slow swipes in the first and the same motion done quickly in the second. It splits each capture into swipes with the same 50 ms gap rule as the flick-tail test, takes the median counts per swipe on each side, and flags "fewer counts when slow" (downshift-like) or "fewer counts when fast" only once the difference clears both a 3% floor and twice each side's own run-to-run spread; under 5 swipes, speeds less than 3x apart, or a focus loss reads as Inconclusive rather than a verdict. This is what the Latency page's DPI-stages row and the Lab page's PAW3950-smoothing and PureSync cards point to.
+
+### Dark UI
+
+The app uses a dark, deep-plum-ink palette (not black) with the LAMZU lilac accent kept; every real text/background pair is checked against WCAG's 4.5:1 floor by a selftest. The title bar and native scroll bars/combo boxes/spin buttons also switch to Windows' dark theme on Windows 10 1809 and later; on an older Windows, or under Mono, they silently stay in their normal light style (this one part is unverified on a real Windows machine — see the v0.2.0 release notes). A long hint shows only its first sentence, with the full text and evidence labels in a tooltip.
 
 ## Unlocking changes
 
