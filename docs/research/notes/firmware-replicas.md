@@ -12,7 +12,7 @@ None of the three is built. For each, the reason is a missing input, not effort:
 |---|---|---|
 | SensorLock | The frame-timing method (unpublished), the official mouse and receiver images, the bootloader protocol | No: the claimed difference is tens of microseconds |
 | Smart click | A definition (none found); the closest documented idea is a debounce algorithm | No: the stock debounce is already 0 ms and click latency is a sub-millisecond hardware path |
-| Intent click | A definition from the user | No, and the one related thing found delays clicks |
+| Intent click | Nothing missing but permission: any version delays or drops clicks, which the rules exclude | No |
 
 Common blockers, all from `docs/plan/` (M6 gates): the image format is not understood, the bootloader protocol has not been learned from LAMZU's own traffic, a stock re-flash with LAMZU's updater has not succeeded on this unit, and the user has not accepted the brick risk. All four are unmet, so nothing is flashed.
 
@@ -35,7 +35,8 @@ Common blockers, all from `docs/plan/` (M6 gates): the image format is not under
 
 - **No public definition found.** The only related text is a vendor blog about "selection cancellation": cancel a click if the mouse moves while the button is held (REPORTED, vendor, no measurements).
 - **INFERRED:** any behaviour that decides whether a click is "intended" has to wait to see what happens next. That adds delay, which the user's rules forbid ("Do not introduce latency in pursuit of theoretical performance improvements"), and it alters which input reaches the PC, which the rules also exclude ("no game-specific input manipulation").
-- **Open item for the user:** one sentence or a link saying what intent click should do. Until then nothing is designed.
+- **User's description (2026-12-18, unverified):** a Finalmouse tuning that stops the mouse clicking by accident. A further search found nothing on Finalmouse's own feature. The only match was the generic vendor text above (REPORTED, Attack Shark).
+- **INFERRED:** it is a firmware feature (the mouse decides), so "impossible with firmware only" is not the real blocker; the rules are. Deciding that a press was accidental means either holding the click back until the mouse shows what it will do (latency) or dropping it (altering input). Both are excluded. **Decision: not built, no design work.** It reopens only if the user wants an opt-in, measurable variant and accepts those costs.
 
 ## What this setup can and cannot show
 

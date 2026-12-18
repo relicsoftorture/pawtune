@@ -29,3 +29,8 @@
 - Facts come from `docs/research/`; mark anything new as CONFIRMED / REPORTED / INFERRED. Don't claim a setting
   works until it is read back on the user's INCA, and don't claim an effect software can't measure.
 - The user wants answer-first, concise replies, risks flagged, no flattery, and evidence before "done".
+- Workflow (the user's standing instruction, 2026-12-18): when a piece of work is finished and CI is green, merge it
+  to `main` (pull request, merge commit) and cut a release without being asked: write `docs/releases/vX.Y.Z.md`,
+  push tag `vX.Y.Z` on `main`, and the tag build in `.github/workflows/build.yml` attaches the Windows-built programs.
+  Say plainly what was and was not verified in the release notes. Bump the minor version for features, the patch
+  for fixes.
