@@ -81,6 +81,20 @@ namespace PawTune.App
             Invalidate();
         }
 
+        ToolTip hintTip;
+
+        // Shows only the first sentence of a longer explanation, with the full text (evidence labels
+        // included) in a hover tooltip. A one-sentence hint shows in full, with no tooltip.
+        public void SetHintText(string fullText)
+        {
+            fullText = fullText ?? "";
+            int cut = fullText.IndexOf(". ");
+            string shown = cut < 0 ? fullText : fullText.Substring(0, cut + 1);
+            SetText(shown);
+            if (hintTip == null) hintTip = new ToolTip();
+            hintTip.SetToolTip(this, shown == fullText ? null : fullText);
+        }
+
         public int Arrange(int width)
         {
             if (width < 1) width = 1;

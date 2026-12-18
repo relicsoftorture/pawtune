@@ -33,7 +33,8 @@ namespace PawTune.App
             head.Add(new PText(name, TextKind.Bold), 0);
             head.AddRight(badge, -1);
             Add(head);
-            Add(new PText(hintText, TextKind.Small));
+            PText hint = Add(new PText("", TextKind.Small));
+            hint.SetHintText(hintText);
 
             current = new PText("", TextKind.Body);
             editLine.Add(current, 0);

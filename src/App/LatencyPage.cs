@@ -132,14 +132,14 @@ namespace PawTune.App
             {
                 badge.Set("Not read", Theme.GreyFg, Theme.GreyBg);
                 now.SetText(connected ? "On the mouse: not read" : "On the mouse: not connected");
-                why.SetText(connected ? "Could not be read on this connection." : "Connect on the Device page first.");
+                why.SetHintText(connected ? "Could not be read on this connection." : "Connect on the Device page first.");
                 suggest = null;
                 apply.Visible = false;
                 test.Visible = false;
                 return;
             }
             now.SetText("On the mouse: " + a.Now);
-            why.SetText(a.Why);
+            why.SetHintText(a.Why);
             suggest = a.Suggest;
             switch (a.Verdict)
             {
