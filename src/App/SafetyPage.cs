@@ -8,7 +8,10 @@ using PawTune.Core;
 
 namespace PawTune.App
 {
-    // A details list that sizes itself to the width the layout gives it.
+    // A details list that sizes itself to the width the layout gives it. Owner-drawn so the header and rows
+    // take the dark palette instead of native Windows ListView chrome; a row's or sub-item's own ForeColor/
+    // BackColor (set by callers to flag an excluded or failed entry) still wins via the same ambient fallback
+    // WinForms already gives ListViewItem.ForeColor/BackColor when a value was never set explicitly.
     internal sealed class FillList : ListView, IFlow
     {
         readonly int[] weights;
@@ -22,6 +25,12 @@ namespace PawTune.App
             Font = Theme.Small;
             HideSelection = true;
             Height = height;
+            OwnerDraw = true;
+            BackColor = Theme.Card;
+            ForeColor = Theme.Ink;
+            DrawColumnHeader += OnDrawColumnHeader;
+            DrawItem += OnDrawItem;
+            DrawSubItem += OnDrawSubItem;
             foreach (string c in columns) Columns.Add(c, 80);
         }
 
@@ -33,6 +42,26 @@ namespace PawTune.App
             foreach (int w in weights) total += w;
             for (int i = 0; i < Columns.Count; i++) Columns[i].Width = avail * weights[i] / total;
             return Height;
+        }
+
+        static void OnDrawColumnHeader(object sender, DrawListViewColumnHeaderEventArgs e)
+        {
+            using (SolidBrush b = new SolidBrush(Theme.Raised)) e.Graphics.FillRectangle(b, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, e.Header.Text, Theme.Small, e.Bounds, Theme.Ink,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            using (Pen p = new Pen(Theme.Line)) e.Graphics.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+        }
+
+        // DrawItem fires once per row before its DrawSubItem calls; the content is fully handled per sub-item.
+        static void OnDrawItem(object sender, DrawListViewItemEventArgs e) { }
+
+        void OnDrawSubItem(object sender, DrawListViewSubItemEventArgs e)
+        {
+            Color back = e.Item.Selected ? Theme.AccentSoft : e.SubItem.BackColor;
+            Color fore = e.SubItem.ForeColor;
+            using (SolidBrush b = new SolidBrush(back)) e.Graphics.FillRectangle(b, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, Font, e.Bounds, fore,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
     }
 
