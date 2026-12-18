@@ -58,13 +58,24 @@ jobs:
             docs/app-testing.md
             docs/probe.md
           if-no-files-found: error
-      - name: "Release (tag pushes only): attach the programs built above, the guides and their checksums"
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: "Release (main, or a pushed v* tag): attach the programs built above, the guides and their checksums"
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = '${{ github.ref_name }}'
+          # On main the newest docs/releases/vX.Y.Z.md names the release; it is created once, at this commit.
+          # On a pushed v* tag that tag names it.
+          $target = $null
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $tag = $env:GITHUB_REF_NAME }
+          else {
+            $names = @(Get-ChildItem docs\releases\v*.md -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+            if ($names.Count -eq 0) { Write-Host 'no release notes file; nothing to release'; exit 0 }
+            $tag = ($names | Sort-Object { [version]($_.Substring(1)) } | Select-Object -Last 1)
+            $null = gh release view $tag 2>&1
+            if ($LASTEXITCODE -eq 0) { Write-Host "release $tag already exists; nothing to do"; exit 0 }
+            $target = $env:GITHUB_SHA
+          }
           New-Item -ItemType Directory -Force -Path out\release | Out-Null
           Copy-Item out\PawTune.exe, out\PawTune-Probe.exe, out\FwInspect.exe out\release\
           Compress-Archive -Path docs\app.md, docs\app-testing.md, docs\probe.md, docs\fwinspect.md -DestinationPath out\release\PawTune-docs.zip -Force
@@ -72,9 +83,11 @@ jobs:
           $sums = $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
           Set-Content -Path out\release\SHA256SUMS.txt -Value $sums -Encoding ascii
           $assets = @(Get-ChildItem out\release | ForEach-Object { $_.FullName })
+          $args2 = @('release', 'create', $tag) + $assets + @('--title', "PawTune $tag")
+          if ($target) { $args2 += @('--target', $target) } else { $args2 += '--verify-tag' }
           $notes = "docs\releases\$tag.md"
-          if (Test-Path $notes) { gh release create $tag $assets --title "PawTune $tag" --notes-file $notes --verify-tag }
-          else { gh release create $tag $assets --title "PawTune $tag" --generate-notes --verify-tag }
+          if (Test-Path $notes) { $args2 += @('--notes-file', $notes) } else { $args2 += '--generate-notes' }
+          & gh @args2
           if ($LASTEXITCODE -ne 0) { Write-Host "gh release create exited $LASTEXITCODE"; exit 1 }
   mono:
     runs-on: ubuntu-latest

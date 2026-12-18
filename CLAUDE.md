@@ -30,7 +30,8 @@
   works until it is read back on the user's INCA, and don't claim an effect software can't measure.
 - The user wants answer-first, concise replies, risks flagged, no flattery, and evidence before "done".
 - Workflow (the user's standing instruction, 2026-12-18): when a piece of work is finished and CI is green, merge it
-  to `main` (pull request, merge commit) and cut a release without being asked: write `docs/releases/vX.Y.Z.md`,
-  push tag `vX.Y.Z` on `main`, and the tag build in `.github/workflows/build.yml` attaches the Windows-built programs.
-  Say plainly what was and was not verified in the release notes. Bump the minor version for features, the patch
-  for fixes.
+  to `main` (pull request, merge commit) and cut a release without being asked. The release is made by the build on
+  `main`: include a new `docs/releases/vX.Y.Z.md` in the pull request and, once merged, the build creates the
+  release at that commit and attaches the Windows-built programs. (This sandbox's proxy refuses tag pushes and
+  ref writes, so do not try to tag from here.) Say plainly in the notes what was and was not verified. Bump the
+  minor version for features, the patch for fixes.
