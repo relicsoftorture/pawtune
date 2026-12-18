@@ -118,6 +118,34 @@ namespace PawTune.Core
         }
     }
 
+    // A structural comparison of two reports: same bytes or not, and roughly how they differ (size, format, vector
+    // table count, entropy). It never diffs bytes against each other and never names an offset to change: that
+    // would be the first step toward locating a patch target, which this project does not do.
+    public sealed class FwCompareReport
+    {
+        public string NameA, NameB;
+        public bool SameHash;
+        public long SizeA, SizeB;
+        public string FormatA, FormatB;
+        public int VectorsA, VectorsB;
+        public double EntropyA, EntropyB;
+        public readonly List<string> Notes = new List<string>();
+
+        public string ToText()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("FwInspect comparison");
+            sb.AppendLine("====================");
+            sb.AppendLine("A: " + NameA + " (" + SizeA.ToString("N0", CultureInfo.InvariantCulture) + " bytes, " + FormatA + ")");
+            sb.AppendLine("B: " + NameB + " (" + SizeB.ToString("N0", CultureInfo.InvariantCulture) + " bytes, " + FormatB + ")");
+            if (SameHash) sb.AppendLine("These two files are identical (same SHA-256).");
+            foreach (string n in Notes) sb.AppendLine("  " + n);
+            sb.AppendLine();
+            sb.AppendLine("This only compares sizes, formats, entropy and vector-table counts. It does not diff bytes or point at anything to patch.");
+            return sb.ToString();
+        }
+    }
+
     public static class FwInspector
     {
         public const int BlockSize = 4096;
@@ -190,6 +218,26 @@ namespace PawTune.Core
             FindStrings(image, r);
             Reason(r, container);
             return r;
+        }
+
+        public static FwCompareReport Compare(FwReport a, FwReport b)
+        {
+            FwCompareReport c = new FwCompareReport();
+            c.NameA = a.Name; c.NameB = b.Name;
+            c.SizeA = a.Size; c.SizeB = b.Size;
+            c.FormatA = a.Format; c.FormatB = b.Format;
+            c.VectorsA = a.Vectors.Count; c.VectorsB = b.Vectors.Count;
+            c.EntropyA = a.Entropy; c.EntropyB = b.Entropy;
+            c.SameHash = a.Sha256 == b.Sha256;
+            if (c.SameHash) return c;
+            if (a.Format != b.Format) c.Notes.Add("format changed from " + a.Format + " to " + b.Format + ".");
+            if (a.Size != b.Size) c.Notes.Add("size changed by " + (b.Size - a.Size) + " bytes (from " + a.Size.ToString("N0", CultureInfo.InvariantCulture) + " to " + b.Size.ToString("N0", CultureInfo.InvariantCulture) + ").");
+            if (a.Vectors.Count != b.Vectors.Count)
+                c.Notes.Add("vector table count changed from " + a.Vectors.Count + " to " + b.Vectors.Count + ": the entry layout may differ.");
+            if (Math.Abs(a.Entropy - b.Entropy) >= 0.3)
+                c.Notes.Add("overall entropy changed from " + a.Entropy.ToString("0.00", CultureInfo.InvariantCulture) + " to " + b.Entropy.ToString("0.00", CultureInfo.InvariantCulture) + " bits/byte.");
+            if (c.Notes.Count == 0) c.Notes.Add("different bytes, but same size, format, vector-table count and about the same entropy.");
+            return c;
         }
 
         static string BaseName(string name)

@@ -51,6 +51,9 @@ if ($LASTEXITCODE -ne 0) { Fail "FwInspect exited $LASTEXITCODE" }
 if ($fw -notmatch 'Format: Intel HEX') { Fail 'FwInspect did not recognise the synthetic Intel HEX fixture' }
 if ($fw -notmatch 'Cortex-M vector tables found: 1') { Fail 'FwInspect did not find the synthetic vector table' }
 if ($fw -notmatch 'Nothing was sent anywhere') { Fail 'FwInspect report footer missing' }
+$fwCmp = (& .\out\FwInspect.exe --compare tests\fixtures\synthetic-fw.hex tests\fixtures\synthetic-fw.hex) -join "`n"
+if ($LASTEXITCODE -ne 0) { Fail "FwInspect --compare exited $LASTEXITCODE" }
+if ($fwCmp -notmatch 'identical') { Fail 'FwInspect --compare did not recognise two identical files' }
 Write-Host 'fwinspect: ok'
 
 # The app: Core + Win + App in one exe. Win32 calls stay in src/Win; the UI layer has none.

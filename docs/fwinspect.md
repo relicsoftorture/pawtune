@@ -4,7 +4,7 @@ FwInspect reads **one file you name**, prints a text report and exits. It never 
 
 ## Do this
 
-1. Download LAMZU's official INCA firmware package from LAMZU's own website. (PawTune cannot fetch it for you.) Extract it if it is an archive (a `.rar` needs 7-Zip or WinRAR; FwInspect recognises archives but does not open them). Do **not** run LAMZU's updater for this.
+1. Get LAMZU's official INCA firmware package: either from LAMZU's own website, or (confirmed working, no login) the three `.hex` files LAMZU's own web-based "LAMZU WEB HUB" loads from `https://www.lamzu.net/Config/fwfiles/INCA/` (`docs/research/notes/inca-firmware-analysis.md` has the exact file names and hashes already analysed this way, current as of 2026-12-18). Extract an archive first (a `.rar` needs 7-Zip or WinRAR; FwInspect recognises archives but does not open them). Do **not** run LAMZU's updater for this.
 2. In PowerShell, in the folder holding `FwInspect.exe` (it comes in the **PawTune-App** and **PawTune-FwInspect** artifacts), run it on each file you got:
 
 ```powershell
@@ -14,6 +14,10 @@ FwInspect reads **one file you name**, prints a text report and exits. It never 
 3. Open the report and look it over. It holds the file name (not the folder), the SHA-256, the size and a few short strings, nothing else. Send me the text, **not the file**.
 
 Add `--blocks` to also list the entropy of every 4 KiB block.
+
+## Comparing two firmware files
+
+`FwInspect.exe --compare "fileA" "fileB"` prints whether two files are byte-identical, and if not, how they differ **structurally**: size, format, vector-table count and overall entropy. It never diffs the bytes against each other and never names an offset to change — that would be a step toward locating a patch target, which this tool does not do. Useful for comparing two LAMZU firmware versions, or the two MCU images inside the 8K receiver's package, without exposing anything more specific than those few numbers.
 
 ## What the report says
 
