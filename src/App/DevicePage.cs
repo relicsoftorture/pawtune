@@ -19,7 +19,7 @@ namespace PawTune.App
         string signature = "";
 
         public DevicePage(UiContext x)
-            : base(x, "Device", "Your INCA, wired and wireless, shown separately. Reading is always safe; nothing is changed from this page.")
+            : base(x, "Device", "Your INCA, wired and wireless, shown separately; reading is always safe, and nothing here changes anything.")
         {
             noticeCard.AddHeading("Needs your attention");
             noticeText = noticeCard.Add(new PText("", TextKind.Warn));

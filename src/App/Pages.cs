@@ -6,6 +6,7 @@ namespace PawTune.App
         {
             switch (name)
             {
+                case "Latency": return new LatencyPage(x);
                 case "Device": return new DevicePage(x);
                 case "Tune": return new TunePage(x);
                 case "Profiles": return new ProfilesPage(x);

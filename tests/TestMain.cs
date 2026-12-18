@@ -80,6 +80,8 @@ static class TestMain
         AppControllerTests.Run();
         ExtendedProbeTests.Run();
         FwInspectTests.Run();
+        LatencyAdvisorTests.Run();
+        SpeedConsistencyTests.Run();
         GuardsTests.Run();
         BackupTests.Run();
         BenchTests.Run();

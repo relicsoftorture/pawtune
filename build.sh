@@ -32,6 +32,8 @@ fw=$(mono out/FwInspect.exe tests/fixtures/synthetic-fw.hex)
 echo "$fw" | grep -q 'Format: Intel HEX'
 echo "$fw" | grep -q 'Cortex-M vector tables found: 1'
 echo "$fw" | grep -q 'Nothing was sent anywhere'
+fwcmp=$(mono out/FwInspect.exe --compare tests/fixtures/synthetic-fw.hex tests/fixtures/synthetic-fw.hex)
+echo "$fwcmp" | grep -q 'identical'
 echo "fwinspect: ok"
 
 # The app: Core + Win + App in one exe. Win32 calls stay in src/Win; the UI layer has none.

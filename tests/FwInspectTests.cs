@@ -25,6 +25,9 @@ static class FwInspectTests
         UsbHint_VidFollowedByAKnownPid();
         Report_HoldsNoPathAndStaysSmall();
         Reading_PlainImage_StillNamesTheUnmetGates();
+        Compare_IdenticalFiles_SaysSo();
+        Compare_DifferentVersions_NamesSizeAndVectorChanges();
+        Compare_FormatChange_IsNamed();
     }
 
     static byte[] Bytes(params byte[] b) { return b; }
@@ -312,5 +315,50 @@ static class FwInspectTests
         T.Ok(Has(r.Reading, "does not meet"), "gates: a readable image still does not meet the flashing gates by itself");
         T.Ok(Has(r.Reading, "bootloader"), "gates: names the bootloader protocol");
         T.Ok(Has(r.Reading, "hash"), "gates: names the exact-hash condition");
+    }
+
+    // ---- --compare: structural (hash/size/format/vector-table count/entropy) differences between two files.
+    // This never diffs bytes or points at an offset to patch: it answers "are these the same" and "roughly how do
+    // they differ", nothing more specific.
+
+    static void Compare_IdenticalFiles_SaysSo()
+    {
+        byte[] d = Filler(8192, 5);
+        FwReport a = FwInspector.Analyze("v1.bin", d);
+        FwReport b = FwInspector.Analyze("v1-copy.bin", d);
+        FwCompareReport c = FwInspector.Compare(a, b);
+        T.Ok(c.SameHash, "compare: identical bytes have the same hash");
+        string text = c.ToText();
+        T.Ok(Has(SplitLines(text), "identical") || text.ToLowerInvariant().Contains("identical"), "compare: says the files are identical: " + text);
+    }
+
+    static void Compare_DifferentVersions_NamesSizeAndVectorChanges()
+    {
+        byte[] d1 = Filler(8192, 5);
+        Array.Copy(Table(0x20040000, 0), 0, d1, 0, 64);
+        byte[] d2 = Filler(12288, 5);   // bigger, and no vector table this time
+        FwReport a = FwInspector.Analyze("old.hex", d1);
+        FwReport b = FwInspector.Analyze("new.hex", d2);
+        FwCompareReport c = FwInspector.Compare(a, b);
+        T.Ok(!c.SameHash, "compare: different bytes have different hashes");
+        string text = c.ToText();
+        T.Ok(text.Contains("8,192") && text.Contains("12,288"), "compare: names both sizes: " + text);
+        T.Ok(Has(c.Notes, "vector table"), "compare: names the vector-table-count change: " + string.Join(" | ", c.Notes.ToArray()));
+    }
+
+    static void Compare_FormatChange_IsNamed()
+    {
+        byte[] zip = new byte[300];
+        zip[0] = 0x50; zip[1] = 0x4B; zip[2] = 3; zip[3] = 4;
+        FwReport a = FwInspector.Analyze("pack.zip", zip);
+        FwReport b = FwInspector.Analyze("app.bin", Filler(300, 5));
+        FwCompareReport c = FwInspector.Compare(a, b);
+        T.Ok(Has(c.Notes, "format"), "compare: names the format change: " + string.Join(" | ", c.Notes.ToArray()));
+    }
+
+    static List<string> SplitLines(string text)
+    {
+        List<string> l = new List<string>(text.Split('\n'));
+        return l;
     }
 }

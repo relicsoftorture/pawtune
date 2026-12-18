@@ -30,7 +30,7 @@ namespace PawTune.App
                 else if (a == "--render-dir" && i + 1 < args.Length) renderDir = args[++i];
                 else if (a == "--help" || a == "-h" || a == "/?")
                 {
-                    Console.WriteLine("PawTune [--demo] [--page Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock] [--autorun] [--quiet] [--render-dir DIR]");
+                    Console.WriteLine("PawTune [--demo] [--page Latency|Device|Tune|Profiles|Benchmark|Diagnostics|Safety|Lab] [--size WxH] [--selftest-ui] [--unlock] [--autorun] [--quiet] [--render-dir DIR]");
                     Console.WriteLine("  --demo     use a simulated INCA; nothing is sent to a real mouse");
                     Console.WriteLine("  --unlock   (demo only) pre-accept the notice and run the angle-snapping self-test on the simulated mouse");
                     Console.WriteLine("  --autorun  (demo only, with --page Benchmark) run every benchmark once on synthetic data");
@@ -220,7 +220,8 @@ namespace PawTune.App
                     CheckBounds(p, MainForm.PageNames[i] + "@" + size.Width + "x" + size.Height, bad, true);
                 }
             }
-            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); LabSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
+            if (ctx.Demo) { BenchSelfTest(ctx, form, bad); LatencySelfTest(ctx, form, bad); SafetySelfTest(ctx, form, bad); LabSelfTest(ctx, form, bad); QuietSelfTest(ctx, form, bad); }
+            ContrastSelfTest(bad);
             InputsSelfTest(bad);
             DeviceChangeSelfTest(ctx, bad);
             CloseSelfTest(ctx, form, bad);
@@ -254,7 +255,7 @@ namespace PawTune.App
             if (!done || !ctx.CanAct) { bad.Add("bench: the demo run did not finish within 60 s"); return; }
             Pump(ctx, 6);
             int saved = Directory.Exists(ctx.Paths.Benchmarks) ? Directory.GetFiles(ctx.Paths.Benchmarks, "*.json").Length : 0;
-            if (saved != 5) bad.Add("bench: expected 5 saved runs, found " + saved);
+            if (saved != 6) bad.Add("bench: expected 6 saved runs, found " + saved);
             if (!string.IsNullOrEmpty(ctx.LastError)) bad.Add("bench: " + ctx.LastError);
             foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
             {
@@ -273,7 +274,7 @@ namespace PawTune.App
             for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
             Pump(ctx, 6);
             saved = Directory.GetFiles(ctx.Paths.Benchmarks, "*.json").Length;
-            if (saved != 6) bad.Add("bench: expected 6 saved runs after the health check, found " + saved);
+            if (saved != 7) bad.Add("bench: expected 7 saved runs after the health check, found " + saved);
             foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
             {
                 form.ClientSize = size;
@@ -283,16 +284,86 @@ namespace PawTune.App
             }
         }
 
+        // Demo only, after BenchSelfTest has unlocked writes and passed the angle-snapping self-test: opening the
+        // Latency page must send nothing, and its Apply must send exactly one write through the gated pipeline.
+        static void LatencySelfTest(UiContext ctx, MainForm form, List<string> bad)
+        {
+            if (ctx.C.Current == null || ctx.DemoSim == null) { bad.Add("latency: the demo has no connected simulated mouse"); return; }
+            if (!ctx.C.SelfTestPassed) { bad.Add("latency: the self-test did not pass before this check ran"); return; }
+            SimulatedInca sim = ctx.DemoSim(ctx.C.Current.Role);
+            sim.Set(Setting.PollingRate, Compx.FromHex("01 40"));   // 4000 Hz on the 8K receiver: below its 8000 Hz ceiling
+            ctx.Do(delegate { ctx.C.Refresh(); });
+            for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+
+            int writes0 = sim.Writes;
+            form.ClientSize = new Size(Theme.S(1160), Theme.S(760));
+            form.ShowPage("Latency");
+            Pump(ctx, 6);
+            form.RefreshAll();
+            LatencyPage lp = form.CurrentPage as LatencyPage;
+            if (lp == null) { bad.Add("latency: the Latency page did not open"); return; }
+            if (sim.Writes != writes0) bad.Add("latency: opening the page wrote to the mouse (" + (sim.Writes - writes0) + " write(s))");
+
+            bool started = lp.TestApply(Setting.PollingRate);
+            if (!started) { bad.Add("latency: no row offered an Apply for polling rate (expected 4000 Hz to flag below the 8000 Hz ceiling)"); return; }
+            for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+            Pump(ctx, 6);
+            if (sim.Writes != writes0 + 1) bad.Add("latency: Apply did not send exactly one write (" + (sim.Writes - writes0) + ")");
+
+            foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
+            {
+                form.ClientSize = size;
+                form.RefreshAll();
+                lp.ArrangeAll();
+                CheckBounds(lp, "Latency(results)@" + size.Width + "x" + size.Height, bad, true);
+            }
+            if (!string.IsNullOrEmpty(ctx.LastError)) bad.Add("latency: " + ctx.LastError);
+        }
+
+        // WCAG 2.x AA floor (4.5:1) for every text/background pair the dark palette actually puts together.
+        static void ContrastSelfTest(List<string> bad)
+        {
+            Tuple<Color, Color, string>[] pairs = new Tuple<Color, Color, string>[]
+            {
+                Tuple.Create(Theme.Ink, Theme.Bg, "Ink/Bg"),
+                Tuple.Create(Theme.Ink, Theme.Card, "Ink/Card"),
+                Tuple.Create(Theme.Ink, Theme.Rail, "Ink/Rail"),
+                Tuple.Create(Theme.Ink, Theme.Raised, "Ink/Raised"),
+                Tuple.Create(Theme.Muted, Theme.Bg, "Muted/Bg"),
+                Tuple.Create(Theme.Muted, Theme.Card, "Muted/Card"),
+                Tuple.Create(Theme.Muted, Theme.Rail, "Muted/Rail"),
+                Tuple.Create(Theme.AccentText, Theme.Bg, "AccentText/Bg"),
+                Tuple.Create(Theme.AccentText, Theme.Card, "AccentText/Card"),
+                Tuple.Create(Theme.AccentText, Theme.AccentSoft, "AccentText/AccentSoft"),
+                Tuple.Create(Color.White, Theme.Accent, "White/Accent"),
+                Tuple.Create(Theme.MintFg, Theme.MintBg, "MintFg/MintBg"),
+                Tuple.Create(Theme.MintFg, Theme.Card, "MintFg/Card"),
+                Tuple.Create(Theme.SkyFg, Theme.SkyBg, "SkyFg/SkyBg"),
+                Tuple.Create(Theme.SkyFg, Theme.Card, "SkyFg/Card"),
+                Tuple.Create(Theme.AmberFg, Theme.AmberBg, "AmberFg/AmberBg"),
+                Tuple.Create(Theme.AmberFg, Theme.Card, "AmberFg/Card"),
+                Tuple.Create(Theme.GreyFg, Theme.GreyBg, "GreyFg/GreyBg"),
+                Tuple.Create(Theme.GreyFg, Theme.Card, "GreyFg/Card"),
+                Tuple.Create(Theme.Danger, Theme.DangerSoft, "Danger/DangerSoft"),
+                Tuple.Create(Theme.Danger, Theme.Card, "Danger/Card"),
+            };
+            foreach (Tuple<Color, Color, string> pair in pairs)
+            {
+                double ratio = Theme.Contrast(pair.Item1, pair.Item2);
+                if (ratio < 4.5) bad.Add("contrast: " + pair.Item3 + " is only " + ratio.ToString("0.00") + ":1 (need 4.5:1)");
+            }
+        }
+
         // Native boxes take their colours and size from Windows unless told otherwise. On a real INCA run the A/B
-        // inputs looked faint or empty, so ours state ink on white and a width that holds a two-digit number.
+        // inputs looked faint or empty, so ours state ink on the dark Raised token and a width that holds a two-digit number.
         static void InputsSelfTest(List<string> bad)
         {
             NumericUpDown n = Ui.Number(1, 5, 2, Theme.S(60));
             ComboBox c = Ui.Combo(Theme.S(110), "1000 Hz", "8000 Hz");
             TextBox t = Ui.Edit(Theme.S(120), 20);
-            if (n.ForeColor != Theme.Ink || n.BackColor != Color.White) bad.Add("inputs: the number box does not state its own colours");
-            if (c.ForeColor != Theme.Ink || c.BackColor != Color.White) bad.Add("inputs: the combo box does not state its own colours");
-            if (t.ForeColor != Theme.Ink || t.BackColor != Color.White) bad.Add("inputs: the text box does not state its own colours");
+            if (n.ForeColor != Theme.Ink || n.BackColor != Theme.Raised) bad.Add("inputs: the number box does not state its own colours");
+            if (c.ForeColor != Theme.Ink || c.BackColor != Theme.Raised) bad.Add("inputs: the combo box does not state its own colours");
+            if (t.ForeColor != Theme.Ink || t.BackColor != Theme.Raised) bad.Add("inputs: the text box does not state its own colours");
             if (n.Width < Theme.S(72)) bad.Add("inputs: the number box is too narrow (" + n.Width + " px)");
         }
 

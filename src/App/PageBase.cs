@@ -18,6 +18,7 @@ namespace PawTune.App
             HorizontalScroll.Enabled = false;
             HorizontalScroll.Visible = false;
             BackColor = Theme.Bg;
+            HandleCreated += delegate { PawTune.Win.DarkMode.UseDarkControlTheme(this); };
             Stack.Pad = new Padding(Theme.S(28), Theme.S(24), Theme.S(28), Theme.S(28));
             Stack.Gap = Theme.S(16);
             Controls.Add(Stack);

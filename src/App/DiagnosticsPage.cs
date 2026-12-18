@@ -17,7 +17,7 @@ namespace PawTune.App
         bool collecting;
 
         public DiagnosticsPage(UiContext x)
-            : base(x, "Diagnostics", "What on this PC affects 8K polling, how steady the reports are right now, and setup guidance. This page only reads; it never changes Windows settings.")
+            : base(x, "Diagnostics", "What on this PC affects 8K polling and how steady reports are right now, plus setup guidance; this page only reads and never changes Windows settings.")
         {
             PCard env = new PCard();
             env.AddHeading("This PC");

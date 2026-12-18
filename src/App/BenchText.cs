@@ -92,6 +92,30 @@ namespace PawTune.App
             return o;
         }
 
+        public static BenchOutcome Speed(SpeedConsistency s)
+        {
+            if (!s.Valid) return Invalid("speed", "Speed consistency", s.InvalidReason);
+            BenchOutcome o = new BenchOutcome();
+            o.Kind = "speed"; o.Title = "Speed consistency";
+            if (s.Verdict == SpeedVerdict.Inconclusive)
+            {
+                o.Valid = false;
+                o.Invalid = "Not counted: " + s.Note;
+                return o;
+            }
+            o.Valid = true;
+            o.Metrics = BenchMetrics.Speed(s);
+            string verdict = s.Verdict == SpeedVerdict.Consistent ? "Consistent"
+                : s.Verdict == SpeedVerdict.FewerCountsWhenSlow ? "Fewer counts when slow (downshift-like)"
+                : "Fewer counts when fast";
+            o.Headline = verdict + ": " + N(s.MedianCountsSlow) + " counts/swipe slow vs " + N(s.MedianCountsFast) + " counts/swipe fast ("
+                + (s.DiffPercent >= 0 ? "+" : "") + N(s.DiffPercent) + " %, flagged above " + N(s.ThresholdPercent) + " %).";
+            o.Lines.Add(s.Note);
+            o.Lines.Add("Swipes: " + s.SwipesSlow + " slow (peak " + N(s.SpeedSlow) + " counts/report), " + s.SwipesFast + " fast (peak " + N(s.SpeedFast) + " counts/report).");
+            o.Notes.Add(s.Note);
+            return o;
+        }
+
         public static BenchOutcome Click(ClickStats k)
         {
             if (!k.Valid) return Invalid("click", "Click and chatter", k.InvalidReason);

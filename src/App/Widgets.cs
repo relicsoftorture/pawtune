@@ -50,7 +50,7 @@ namespace PawTune.App
                 switch (kind)
                 {
                     case TextKind.Muted: case TextKind.Small: return Theme.Muted;
-                    case TextKind.Accent: return Theme.AccentDeep;
+                    case TextKind.Accent: return Theme.AccentText;
                     case TextKind.Danger: return Theme.Danger;
                     case TextKind.Good: return Theme.MintFg;
                     case TextKind.Warn: return Theme.AmberFg;
@@ -79,6 +79,20 @@ namespace PawTune.App
             Text = text;
             Flow.Relayout(this);
             Invalidate();
+        }
+
+        ToolTip hintTip;
+
+        // Shows only the first sentence of a longer explanation, with the full text (evidence labels
+        // included) in a hover tooltip. A one-sentence hint shows in full, with no tooltip.
+        public void SetHintText(string fullText)
+        {
+            fullText = fullText ?? "";
+            int cut = fullText.IndexOf(". ");
+            string shown = cut < 0 ? fullText : fullText.Substring(0, cut + 1);
+            SetText(shown);
+            if (hintTip == null) hintTip = new ToolTip();
+            hintTip.SetToolTip(this, shown == fullText ? null : fullText);
         }
 
         public int Arrange(int width)
@@ -250,14 +264,7 @@ namespace PawTune.App
             Graphics g = e.Graphics;
             g.Clear(Theme.Bg);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle body = new Rectangle(1, 1, Width - 3, Height - Theme.S(5));
-            for (int i = 3; i >= 1; i--)
-            {
-                Rectangle sh = new Rectangle(body.X, body.Y + i, body.Width, body.Height);
-                using (GraphicsPath p = Theme.Round(sh, Theme.S(14)))
-                using (SolidBrush b = new SolidBrush(Color.FromArgb(10 + (4 - i) * 3, 90, 60, 140)))
-                    g.FillPath(b, p);
-            }
+            Rectangle body = new Rectangle(1, 1, Width - 3, Height - 3);
             using (GraphicsPath p = Theme.Round(body, Theme.S(14)))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
@@ -316,11 +323,11 @@ namespace PawTune.App
             switch (kind)
             {
                 case ButtonKind.Primary: fill = down ? Theme.AccentDeep : (hover ? Theme.AccentHover : Theme.Accent); ink = Color.White; break;
-                case ButtonKind.Danger: fill = hover ? Color.FromArgb(250, 214, 224) : Theme.DangerSoft; ink = Theme.Danger; break;
-                case ButtonKind.Ghost: fill = hover ? Theme.AccentSoft : Theme.Card; ink = Theme.AccentDeep; border = Theme.Line; break;
-                default: fill = down ? Color.FromArgb(236, 212, 244) : (hover ? Color.FromArgb(240, 220, 247) : Theme.AccentSoft); ink = Theme.AccentDeep; break;
+                case ButtonKind.Danger: fill = hover ? Theme.Mix(Theme.DangerSoft, Theme.Danger, 0.35f) : Theme.DangerSoft; ink = Theme.Danger; break;
+                case ButtonKind.Ghost: fill = hover ? Theme.AccentSoft : Theme.Card; ink = Theme.AccentText; border = Theme.Line; break;
+                default: fill = down ? Theme.Mix(Theme.AccentSoft, Theme.Accent, 0.45f) : (hover ? Theme.Mix(Theme.AccentSoft, Theme.Accent, 0.25f) : Theme.AccentSoft); ink = Theme.AccentText; break;
             }
-            if (!Enabled) { fill = Theme.GreyBg; ink = Color.FromArgb(150, 146, 168); border = Color.Empty; }
+            if (!Enabled) { fill = Theme.GreyBg; ink = Theme.Muted; border = Color.Empty; }
             Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
             using (GraphicsPath p = Theme.Round(r, Theme.S(10)))
             {
@@ -425,21 +432,23 @@ namespace PawTune.App
             Graphics g = e.Graphics;
             g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color track = !Enabled ? Theme.GreyBg : (on ? Theme.Accent : Color.FromArgb(214, 208, 228));
+            Color track = !Enabled ? Theme.GreyBg : (on ? Theme.Accent : Theme.Raised);
             using (GraphicsPath p = Theme.Round(new Rectangle(0, 0, Width - 1, Height - 1), Height / 2))
             using (SolidBrush b = new SolidBrush(track)) g.FillPath(b, p);
             int d = Height - Theme.S(6);
             int x = on ? Width - d - Theme.S(3) : Theme.S(3);
             using (SolidBrush b = new SolidBrush(Color.White)) g.FillEllipse(b, x, Theme.S(3), d, d);
-            if (Focused && Enabled) using (Pen pen = new Pen(Theme.AccentDeep)) g.DrawEllipse(pen, x, Theme.S(3), d, d);
+            if (Focused && Enabled) using (Pen pen = new Pen(Theme.AccentText)) g.DrawEllipse(pen, x, Theme.S(3), d, d);
         }
     }
 
-    // Left navigation rail.
+    // Left navigation rail. Items from groupBreak on render dimmer, under a small "More"-style label.
     internal sealed class PNav : Control
     {
         readonly List<string> items = new List<string>();
         int selected, hover = -1;
+        int groupBreak = -1;
+        string groupLabel = "";
         public event Action<int> ItemSelected;
 
         public PNav()
@@ -451,14 +460,36 @@ namespace PawTune.App
         }
 
         public int ItemHeight { get { return Theme.S(42); } }
-        public void SetItems(IEnumerable<string> names) { items.Clear(); items.AddRange(names); Height = items.Count * ItemHeight; Invalidate(); }
+        public int GroupHeaderHeight { get { return Theme.S(28); } }
+        public void SetItems(IEnumerable<string> names) { items.Clear(); items.AddRange(names); UpdateHeight(); Invalidate(); }
+
+        // Items at and after afterIndex are shown as a dimmer group under a small label, with a header row above them.
+        public void SetGroupBreak(int afterIndex, string label)
+        {
+            groupBreak = afterIndex;
+            groupLabel = label ?? "";
+            UpdateHeight();
+            Invalidate();
+        }
+
+        void UpdateHeight() { Height = items.Count * ItemHeight + (HasGroup ? GroupHeaderHeight : 0); }
+        bool HasGroup { get { return groupBreak >= 0 && groupBreak < items.Count; } }
+
         public int SelectedIndex
         {
             get { return selected; }
             set { if (value < 0 || value >= items.Count) return; selected = value; Invalidate(); }
         }
 
-        int IndexAt(int y) { int i = y / ItemHeight; return i >= 0 && i < items.Count ? i : -1; }
+        // y of the top of item i, accounting for the group header's extra space once i reaches the group.
+        int TopOf(int i) { return i * ItemHeight + (HasGroup && i >= groupBreak ? GroupHeaderHeight : 0); }
+
+        int IndexAt(int y)
+        {
+            for (int i = 0; i < items.Count; i++) { int top = TopOf(i); if (y >= top && y < top + ItemHeight) return i; }
+            return -1;
+        }
+
         protected override void OnMouseMove(MouseEventArgs e) { int i = IndexAt(e.Y); if (i != hover) { hover = i; Invalidate(); } base.OnMouseMove(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = -1; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseClick(MouseEventArgs e)
@@ -473,19 +504,26 @@ namespace PawTune.App
             Graphics g = e.Graphics;
             g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (HasGroup)
+            {
+                Rectangle hr = new Rectangle(Theme.S(16), TopOf(groupBreak) - GroupHeaderHeight + Theme.S(10), Width - Theme.S(28), GroupHeaderHeight - Theme.S(10));
+                TextRenderer.DrawText(g, groupLabel, Theme.Small, hr, Theme.Muted,
+                    TextFormatFlags.Left | TextFormatFlags.Bottom | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            }
             for (int i = 0; i < items.Count; i++)
             {
-                Rectangle r = new Rectangle(Theme.S(2), i * ItemHeight + Theme.S(3), Width - Theme.S(4), ItemHeight - Theme.S(6));
+                bool dim = HasGroup && i >= groupBreak;
+                Rectangle r = new Rectangle(Theme.S(2), TopOf(i) + Theme.S(3), Width - Theme.S(4), ItemHeight - Theme.S(6));
                 bool sel = i == selected;
                 if (sel || i == hover)
                     using (GraphicsPath p = Theme.Round(r, Theme.S(12)))
-                    using (SolidBrush b = new SolidBrush(sel ? Theme.AccentSoft : Color.FromArgb(246, 241, 250))) g.FillPath(b, p);
+                    using (SolidBrush b = new SolidBrush(sel ? Theme.AccentSoft : Theme.Raised)) g.FillPath(b, p);
                 int gs = Theme.S(18);
                 RectangleF glyph = new RectangleF(r.X + Theme.S(12), r.Y + (r.Height - gs) / 2f, gs, gs);
                 if (sel) Paw.Draw(g, glyph, Theme.Accent);
-                else using (SolidBrush b = new SolidBrush(Color.FromArgb(205, 196, 222))) g.FillEllipse(b, glyph.X + gs * 0.3f, glyph.Y + gs * 0.3f, gs * 0.4f, gs * 0.4f);
+                else using (SolidBrush b = new SolidBrush(Theme.Muted)) g.FillEllipse(b, glyph.X + gs * 0.3f, glyph.Y + gs * 0.3f, gs * 0.4f, gs * 0.4f);
                 Rectangle tr = new Rectangle(r.X + Theme.S(40), r.Y, r.Width - Theme.S(44), r.Height);
-                TextRenderer.DrawText(g, items[i], sel ? Theme.Bold : Theme.Body, tr, sel ? Theme.AccentDeep : Theme.Ink,
+                TextRenderer.DrawText(g, items[i], sel ? Theme.Bold : Theme.Body, tr, sel ? Theme.AccentText : (dim ? Theme.Muted : Theme.Ink),
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
         }
@@ -557,8 +595,9 @@ namespace PawTune.App
             c.FlatStyle = FlatStyle.Flat;
             c.Font = Theme.Body;
             c.ForeColor = Theme.Ink;
-            c.BackColor = Color.White;
+            c.BackColor = Theme.Raised;
             c.Width = width;
+            c.HandleCreated += delegate { PawTune.Win.DarkMode.UseDarkControlTheme(c); };
             c.Items.AddRange(items);
             if (items.Length > 0) c.SelectedIndex = 0;
             return c;
@@ -570,9 +609,10 @@ namespace PawTune.App
             n.Minimum = min; n.Maximum = max; n.Value = Math.Max(min, Math.Min(max, value));
             n.Font = Theme.Body;
             n.ForeColor = Theme.Ink;
-            n.BackColor = Color.White;
+            n.BackColor = Theme.Raised;
             n.Width = Math.Max(width, Theme.S(72));      // room for two digits beside the spin buttons at any scaling
             n.BorderStyle = BorderStyle.FixedSingle;
+            n.HandleCreated += delegate { PawTune.Win.DarkMode.UseDarkControlTheme(n); };
             return n;
         }
 
@@ -581,7 +621,7 @@ namespace PawTune.App
             TextBox t = new TextBox();
             t.Font = Theme.Body;
             t.ForeColor = Theme.Ink;
-            t.BackColor = Color.White;
+            t.BackColor = Theme.Raised;
             t.Width = width;
             t.MaxLength = maxLength;
             t.BorderStyle = BorderStyle.FixedSingle;

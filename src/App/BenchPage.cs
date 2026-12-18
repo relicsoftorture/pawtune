@@ -20,18 +20,20 @@ namespace PawTune.App
         string abSig = "";
 
         // ---- single tests
-        readonly TestCard noiseCard, cpiCard, tailCard, clickCard;
-        readonly NumericUpDown noiseSecs, cpiMm, cpiDpi, tailSecs, clickSecs, clickGap;
+        readonly TestCard noiseCard, cpiCard, speedCard, tailCard, clickCard;
+        readonly NumericUpDown noiseSecs, cpiMm, cpiDpi, speedSecs, tailSecs, clickSecs, clickGap;
 
         // ---- history
         readonly FillList history;
         readonly PText historyNote;
         string historySig = "";
 
-        static readonly string[] Compares = new string[] { "Polling rate", "Motion Sync", "Hyper mode", "Competitive mode" };
+        static readonly string[] Compares = new string[] { "Polling rate", "Motion Sync", "Hyper mode", "Competitive mode", "Ripple control", "Angle snapping" };
+        // Compares[0] (polling rate) picks two rates instead of a flag; every other entry is this setting off vs on.
+        static readonly Setting[] CompareFlag = new Setting[] { Setting.PollingRate, Setting.MotionSync, Setting.HyperMode, Setting.CompetitiveMode, Setting.RippleControl, Setting.AngleSnapping };
 
         public BenchPage(UiContext x)
-            : base(x, "Benchmark", "Measure how evenly input reaches Windows, and compare a setting before and after. Software can't measure latency, and nothing here claims to.")
+            : base(x, "Benchmark", "Measure how evenly input reaches Windows and compare a setting before and after; software can't measure latency, and nothing here claims to.")
         {
             PCard intro = new PCard();
             intro.AddHeading("How these tests work");
@@ -105,6 +107,13 @@ namespace PawTune.App
             cpiCard.Add(cr);
             cpiCard.Finish("Start CPI check");
             AddCard(cpiCard);
+
+            speedSecs = Ui.Number(5, 30, 15, Theme.S(60));
+            speedCard = new TestCard("Speed consistency", "Checks whether the sensor reports fewer counts for a slow swipe than a fast one making about the same motion, a sign of PAW3950-style smoothing above 5000 DPI (see the Latency page). No ruler needed.",
+                "Two short capture windows open one after another. In the first, swipe slowly at least 5 times, pausing between each. In the second, swipe the same way but quickly.", delegate { RunSpeed(); });
+            speedCard.Add(Row("Seconds per capture", speedSecs));
+            speedCard.Finish("Start speed consistency test");
+            AddCard(speedCard);
 
             tailSecs = Ui.Number(5, 60, 15, Theme.S(60));
             tailCard = new TestCard("Flick tail", "Counts the reports that keep arriving after a fast flick stops. Compare it before and after a setting, with the same kind of flicks.",
@@ -198,14 +207,34 @@ namespace PawTune.App
 
         Setting NeededSetting()
         {
-            switch (whatBox.SelectedIndex)
-            {
-                case 1: return Setting.MotionSync;
-                case 2: return Setting.HyperMode;
-                case 3: return Setting.CompetitiveMode;
-                default: return Setting.PollingRate;
-            }
+            int i = whatBox.SelectedIndex;
+            return i >= 0 && i < CompareFlag.Length ? CompareFlag[i] : Setting.PollingRate;
         }
+
+        // Called from the Latency page's "Test it": picks this setting's A/B in the Compare box, and for polling
+        // rate, A/B values at the mouse's current rate vs this connection's highest rate. Any other setting (one
+        // the A/B here doesn't cover, such as debounce) just leaves the Compare box as it was.
+        public void Prepare(Setting s)
+        {
+            int idx = Array.IndexOf(CompareFlag, s);
+            if (idx < 0) return;
+            whatBox.SelectedIndex = idx;
+            UpdateAbChoices();
+            if (idx == 0 && X.C.Current != null)
+            {
+                int[] rates = RateTable.HzFor(X.C.Current.Role);
+                int? cur = PollingHz(Snap.Payload(X.C.Latest, Setting.PollingRate));
+                int max = 0;
+                foreach (int r in rates) if (r > max) max = r;
+                int ia = cur.HasValue ? Array.IndexOf(rates, cur.Value) : -1;
+                int ib = Array.IndexOf(rates, max);
+                if (ia >= 0) aBox.SelectedIndex = ia;
+                if (ib >= 0) bBox.SelectedIndex = ib;
+            }
+            ArrangeAll();
+        }
+
+        static int? PollingHz(byte[] p) { return p != null && p.Length >= 2 ? IncaDecode.PollingHz(p[1]) : null; }
 
         void UpdateAbChoices()
         {
@@ -347,6 +376,15 @@ namespace PawTune.App
             RunSingle(tailCard, delegate { return Captures.Flicks(X, secs); }, delegate(RawCapture c) { return BenchText.Tail(TailStats.Compute(c)); });
         }
 
+        void RunSpeed()
+        {
+            int secs = (int)speedSecs.Value;
+            RawCapture slow = null;
+            RunSingle(speedCard,
+                delegate { slow = Captures.SpeedSlow(X, secs); return slow == null ? null : Captures.SpeedFast(X, secs); },
+                delegate(RawCapture fast) { return BenchText.Speed(SpeedConsistency.Compute(slow, fast)); });
+        }
+
         void RunClick()
         {
             int secs = (int)clickSecs.Value;
@@ -414,7 +452,7 @@ namespace PawTune.App
         public void DemoRunAll(Action finished)
         {
             List<Action> steps = new List<Action>();
-            steps.Add(RunNoise); steps.Add(RunCpi); steps.Add(RunTail); steps.Add(RunClick); steps.Add(RunAb);
+            steps.Add(RunNoise); steps.Add(RunCpi); steps.Add(RunSpeed); steps.Add(RunTail); steps.Add(RunClick); steps.Add(RunAb);
             Timer t = new Timer();
             t.Interval = 100;
             t.Tick += delegate

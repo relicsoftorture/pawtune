@@ -84,6 +84,25 @@ namespace PawTune.Core
             return b.Build(t / 1e6);
         }
 
+        // `count` swipes of exactly `countsTotal` |dx| counts each, at `peakPerReport` counts per report (so this
+        // sets the swipe's peak speed), `gapMs` apart. Pick a `gapMs` over SpeedConsistency's 50 ms split and a
+        // `countsTotal` that is a multiple of `peakPerReport` so every report but a none is at the full peak.
+        public static RawCapture Swipes(int count, int countsTotal, int peakPerReport, double gapMs)
+        {
+            B b = new B();
+            int peak = Math.Max(1, peakPerReport);
+            int reports = countsTotal / peak;
+            int rem = countsTotal - reports * peak;
+            long t = 0;
+            for (int s = 0; s < count; s++)
+            {
+                for (int i = 0; i < reports; i++) { b.Add(t, peak, 0, 0); t += 1000; }
+                if (rem > 0) { b.Add(t, rem, 0, 0); t += 1000; }
+                t += (long)(gapMs * 1000.0);
+            }
+            return b.Build(t / 1e6);
+        }
+
         // Left-button presses held `pressMs`, `gapMs` between release and the next press.
         public static RawCapture Clicks(int presses, double pressMs, double gapMs)
         {

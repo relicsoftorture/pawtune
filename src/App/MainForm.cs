@@ -8,7 +8,9 @@ namespace PawTune.App
 {
     internal sealed class MainForm : Form
     {
-        public static readonly string[] PageNames = new string[] { "Device", "Tune", "Profiles", "Benchmark", "Diagnostics", "Safety", "Lab" };
+        public static readonly string[] PageNames = new string[] { "Latency", "Device", "Tune", "Benchmark", "Profiles", "Diagnostics", "Safety", "Lab" };
+        // Everything from this index on renders in PNav's dimmer "More" group.
+        const int MoreGroupStart = 5;
 
         readonly UiContext x;
         readonly PNav nav = new PNav();
@@ -46,6 +48,7 @@ namespace PawTune.App
             rail.Paint += PaintRail;
 
             nav.SetItems(PageNames);
+            nav.SetGroupBreak(MoreGroupStart, "More");
             nav.Location = new Point(Theme.S(10), Theme.S(92));
             nav.Width = rail.Width - Theme.S(20);
             nav.ItemSelected += delegate(int i) { ShowPage(i); };
@@ -303,6 +306,12 @@ namespace PawTune.App
             base.OnShown(e);
             if (current < 0) ShowPage(0);
             x.Do(delegate { x.DetectAndConnect(); });
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            PawTune.Win.DarkMode.UseDarkTitleBar(this);
         }
     }
 
