@@ -79,6 +79,7 @@ static class TestMain
         AbRunnerTests.Run();
         AppControllerTests.Run();
         ExtendedProbeTests.Run();
+        FwInspectTests.Run();
         GuardsTests.Run();
         BackupTests.Run();
         BenchTests.Run();
