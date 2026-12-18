@@ -4,7 +4,7 @@ FwInspect reads **one file you name**, prints a text report and exits. It never 
 
 ## Do this
 
-1. Download LAMZU's official INCA firmware package from LAMZU's own website. (PawTune cannot fetch it for you.) Extract it if it is an archive. Do **not** run LAMZU's updater for this.
+1. Download LAMZU's official INCA firmware package from LAMZU's own website. (PawTune cannot fetch it for you.) Extract it if it is an archive (a `.rar` needs 7-Zip or WinRAR; FwInspect recognises archives but does not open them). Do **not** run LAMZU's updater for this.
 2. In PowerShell, in the folder holding `FwInspect.exe` (it comes in the **PawTune-App** and **PawTune-FwInspect** artifacts), run it on each file you got:
 
 ```powershell

@@ -133,6 +133,7 @@ Aurora and the Probe must never talk to the mouse at the same time, so Aurora is
 
 - They are off by default, and the Probe asks before each one. Only those you answer `y` to are allowed; each is sent once before and once after the capture.
 - **Risk: low, not zero.** On a sister CompX device (Glorious), one "read" command was found to write. The INCA's handling of these commands is unknown.
+- The PawTune app does the same from its **Lab** page, one confirmed read at a time, with a before/after comparison of every setting (`docs/app-testing.md` step 7).
 - Leave them off unless you want to help map them.
 
 ## 6. What the numbers mean, and don't
