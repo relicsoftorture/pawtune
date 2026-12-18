@@ -38,6 +38,17 @@ namespace PawTune.Core
             return m;
         }
 
+        public static List<BenchMetric> Speed(SpeedConsistency s)
+        {
+            List<BenchMetric> m = new List<BenchMetric>();
+            if (s == null || !s.Valid) return m;
+            m.Add(new BenchMetric("median counts, slow swipes", s.MedianCountsSlow, "counts"));
+            m.Add(new BenchMetric("median counts, fast swipes", s.MedianCountsFast, "counts"));
+            m.Add(new BenchMetric("difference", s.DiffPercent, "%"));
+            m.Add(new BenchMetric("flagged above", s.ThresholdPercent, "%"));
+            return m;
+        }
+
         public static List<BenchMetric> Click(ClickStats s)
         {
             List<BenchMetric> m = new List<BenchMetric>();

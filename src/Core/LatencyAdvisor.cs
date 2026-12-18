@@ -203,7 +203,7 @@ namespace PawTune.Core
         static void AddDpiDownshift(List<Advice> list, IncaSnapshot snap)
         {
             Advice a = new Advice(Setting.DpiStages, "Low-speed DPI downshift");
-            a.CanTest = false;   // navigates to Benchmark's Speed consistency test, not an A/B flag flip
+            a.CanTest = true;   // Test it opens Benchmark's Speed consistency card, not an A/B flag flip
             byte[] p = Payload(snap, Setting.DpiStages);
             if (p == null) { list.Add(a); return; }
             a.Now = IncaReader.Format(Setting.DpiStages, p);

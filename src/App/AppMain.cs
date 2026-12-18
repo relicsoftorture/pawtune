@@ -254,7 +254,7 @@ namespace PawTune.App
             if (!done || !ctx.CanAct) { bad.Add("bench: the demo run did not finish within 60 s"); return; }
             Pump(ctx, 6);
             int saved = Directory.Exists(ctx.Paths.Benchmarks) ? Directory.GetFiles(ctx.Paths.Benchmarks, "*.json").Length : 0;
-            if (saved != 5) bad.Add("bench: expected 5 saved runs, found " + saved);
+            if (saved != 6) bad.Add("bench: expected 6 saved runs, found " + saved);
             if (!string.IsNullOrEmpty(ctx.LastError)) bad.Add("bench: " + ctx.LastError);
             foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
             {
@@ -273,7 +273,7 @@ namespace PawTune.App
             for (int i = 0; i < 1500 && !ctx.CanAct; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
             Pump(ctx, 6);
             saved = Directory.GetFiles(ctx.Paths.Benchmarks, "*.json").Length;
-            if (saved != 6) bad.Add("bench: expected 6 saved runs after the health check, found " + saved);
+            if (saved != 7) bad.Add("bench: expected 7 saved runs after the health check, found " + saved);
             foreach (Size size in new Size[] { new Size(Theme.S(1160), Theme.S(760)), new Size(Theme.S(980), Theme.S(640)) })
             {
                 form.ClientSize = size;

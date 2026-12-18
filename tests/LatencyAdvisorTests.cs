@@ -197,6 +197,7 @@ static class LatencyAdvisorTests
         Advice a = Find(LatencyAdvisor.Evaluate(s, DeviceRole.Wired), Setting.DpiStages);
         T.Eq(AdviceVerdict.Test, a.Verdict, "a DPI stage above 5000: Test");
         T.Eq(null, a.Suggest, "DPI downshift: never suggests a DPI value (sensitivity is not latency)");
+        T.Ok(a.CanTest, "DPI downshift: Benchmark's Speed consistency test covers this, so CanTest is true");
     }
 
     static void DpiDownshift_AllStagesAtOrBelow5000_IsGood()

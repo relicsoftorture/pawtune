@@ -60,6 +60,22 @@ namespace PawTune.App
                 "Click here, then flick the INCA left and right, stopping hard each time, with a pause between flicks.");
         }
 
+        // Two phases of the Speed consistency test: several swipes at one speed each, 300 ms apart (well over
+        // the 50 ms gap SpeedConsistency splits swipes on).
+        public static RawCapture SpeedSlow(UiContext x, int seconds)
+        {
+            if (x.Demo) { Thread.Sleep(300); return SyntheticCapture.Swipes(5, 1000, 50, 300); }
+            return RawInputCapture.Run(seconds, "VID_37B0", "PawTune: speed consistency (slow)",
+                "Click here, then swipe the INCA slowly, at least 5 times, pausing briefly between each swipe.");
+        }
+
+        public static RawCapture SpeedFast(UiContext x, int seconds)
+        {
+            if (x.Demo) { Thread.Sleep(300); return SyntheticCapture.Swipes(5, 1000, 200, 300); }
+            return RawInputCapture.Run(seconds, "VID_37B0", "PawTune: speed consistency (fast)",
+                "Click here, then swipe the INCA quickly, at least 5 times, the same way as before.");
+        }
+
         public static RawCapture Clicks(UiContext x, int seconds)
         {
             if (x.Demo) { Thread.Sleep(300); return SyntheticCapture.Clicks(16, 55, 90); }
